@@ -223,13 +223,22 @@ function render(){
  return '<td data-name="'+name+'" class="'+(r.reason?'off':r===best?'win':'')+'">'+(r.reason?'Недоступно. '+r.reason:'<button data-row="'+r.id+'">'+rub(r.net)+'</button>')+(mode===2&&!level?help(note):'')+'</td>'
  }).join('')+'</tr>').join('')
  const npd=rows.find(row=>row.id==='professional')
+ const transition=npd && (number('v0')>p.npdLimit || number('v6')>0 ||
+   $('employees').selectedIndex===2 || $('eligible').selectedIndex===2)
+ const guidance=transition ? `<section style="border-left:4px solid #dbad4c">
+   <h2>Если ИП утратил право на НПД</h2>
+   <strong>Срок уведомления — 20 календарных дней с даты снятия с учёта по НПД.</strong>
+   <p>Проверьте дату в «Моём налоге». При соблюдении условий можно перейти на УСН, АУСН, патент или ЕСХН с даты снятия с учёта. Если не оформить переход на спецрежим, применяется ОСНО.</p>
+   <p>Прогноз выручки сам по себе не запускает срок. Здесь сравниваются полные годы. Для перехода в середине года отдельно рассчитайте доходы на НПД и на новом режиме. Патент и ЕСХН в таблицу не входят.</p>
+   <a href="https://www.consultant.ru/document/cons_doc_LAW_311977/2bb08edc2a4b6527f0ea140a12ce1c6e35a6eddf/" target="_blank" rel="noopener">Статья 15 закона № 422-ФЗ</a>
+ </section>` : ''
  if(npd){
    matrix+='<tr><th>ИП на НПД без НДС</th><td colspan="5" data-name="" class="'+(npd.reason?'off':npd===best?'win':'')+'">'+
      (npd.reason?'Вне сравнения. '+npd.reason:'<button data-row="professional">'+rub(npd.net)+'</button>')+'</td></tr>'
  }
  $('results').innerHTML='<section class="hero"><b>'+(best.net<0?'МИНИМАЛЬНЫЙ УБЫТОК':'ВЫГОДНЕЕ ВСЕГО')+'</b><h2>'+best.title+'</h2><strong>'+rub(best.net)+'</strong>Чистая прибыль за год<br>'+(next?(gap?'На '+rub(gap)+' больше, чем у варианта «'+next.title+'»':'Первое место делят несколько вариантов'):'Единственный доступный вариант')+'</section>'+
  (npd?'<p>НПД · '+(npd.reason||'Учтён в сравнении. Личные взносы ИП по другим режимам в модели урока отдельно из прибыли не вычитаются.')+'</p>':'')+
- '<section><h2>Чистая прибыль за год</h2>'+bars+'<p>Нажмите на строку, чтобы увидеть расчёт.</p></section>'+
+ guidance+'<section><h2>Чистая прибыль за год</h2>'+bars+'<p>Нажмите на строку, чтобы увидеть расчёт.</p></section>'+
  '<section><h2>Сравнение режимов</h2><p>Показатели за календарный год</p><table class="matrix"><thead><tr><th>НДС</th>'+names.map(n=>'<th>'+n.replace('Доходы минус расходы','Д − Р')+'</th>').join('')+'</tr></thead><tbody>'+matrix+'</tbody></table><p>Калькулятор проверяет лимиты по доходу, численности работников, стоимости основных средств и доле участия юридических лиц. Отдельно проверьте наличие филиалов, вид деятельности и условия АУСН в вашем регионе.</p><p>Учебная модель урока 4.13 использует план за год. Она не учитывает доход прошлого года, месяц перехода на НДС и все особенности страховых взносов. Для принятия решения нужна отдельная проверка.</p></section>'+
  '<section><h2>Как получилась эта сумма</h2>'+ranked.map(report).join('')+'</section>'
 }
