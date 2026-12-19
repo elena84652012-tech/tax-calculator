@@ -73,7 +73,7 @@ details:has(.error:not(:empty)){outline:2px solid #bb382b}
 <small id="reliefHint"></small>
 <button class="primary">Рассчитать</button>
 <button type="button" id="example">Загрузить учебный пример</button>
-<p>При открытии загружен пример из урока.</p>
+<p>При открытии доли расходов с НДС равны 0%. Кнопка примера восстановит все данные урока, включая доли 60% и 30%.</p>
 <div class="extras">
 <h3>Дополнительные режимы</h3>
 <p id="companyHint" hidden>Выбрано ООО. Из дополнительных режимов можно проверить ЕСХН. Чтобы увидеть НПД и патент, выберите ИП в поле «Форма бизнеса» вверху.</p>
@@ -173,7 +173,8 @@ $('fields').innerHTML=inputs.map(([title,value,hint],i)=>
 $('allowed').insertAdjacentHTML('beforebegin',help('Проверьте закон региона и ограничения по деятельности по ст. 3 закона № 17-ФЗ.'))
 $('label1').insertAdjacentHTML('beforebegin',`
  <label>Расходы с НДС задаются
- <select id="shareMode"><option>В процентах</option><option>В рублях — рассчитать доли</option></select></label>`)
+ <select id="shareMode"><option>В процентах</option><option>В рублях — рассчитать доли</option></select></label>
+ <small>Если входящий НДС не выделяете, оставьте 0 и укажите расходы полностью. Для сравнения с вычетом НДС укажите фактические покупки с НДС.</small>`)
 for(const index of [2,4]){
  $('label'+index).insertAdjacentHTML('beforebegin',`
    <label hidden>Из них с НДС за год, ₽
@@ -606,15 +607,28 @@ for(const field of $('dataForm').querySelectorAll('input[inputmode]')){
 }
 $('dataForm').oninput=e=>{
  const field=e.target
- if(field.id==='shareMode'&&field.selectedIndex){
+ if(field.id==='shareMode'){
    for(const i of [2,4]){
      const amount=$('amount'+i)
-     const initial=number('v'+(i-1))*number('v'+i)/100
-     if(!amount.value&&Number.isFinite(initial))amount.value=initial.toLocaleString('ru',{maximumFractionDigits:2})
+     const percent=$('v'+i)
+     const total=number('v'+(i-1))
+     const toRubles=field.selectedIndex===1
+     const source=toRubles?percent:amount
+     const target=toRubles?amount:percent
+     if(!source.validity.valid||!Number.isFinite(total))continue
+     if(source.dataset.converted===source.value&&source.dataset.total===String(total))continue
+     const value=number(source.id)
+     const converted=toRubles?total*value/100:(total?value*100/total:0)
+     target.value=converted.toLocaleString('ru',{maximumFractionDigits:2})
+     target.dataset.error=''
+     target.dataset.converted=target.value
+     target.dataset.total=String(total)
+     delete source.dataset.converted
    }
  }
  if(field.matches('input[inputmode]')){
  if(e.isComposing)return
+ delete field.dataset.converted
  if(field.id==='farmCosts')manualCosts=true
  const percent=['v2','v4','v8','retail','farmShare','farmRate','injury'].includes(field.id)
  const money=!percent&&field.id!=='v6'
@@ -646,9 +660,12 @@ $('example').onclick=()=>{
  $('dataForm').reset()
  $('dataForm').querySelectorAll('input').forEach(field=>{
    field.dataset.error=''
+   delete field.dataset.converted
    field.setCustomValidity('')
  })
  render()
 }
+$('v2').value='0'
+$('v4').value='0'
 render()
 </script></html>
