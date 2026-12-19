@@ -38,6 +38,35 @@ dialog{width:min(500px,95vw);margin:auto}dialog::backdrop{background:#12382f77}
 <label>Доля выручки от физлиц за год, %<input id="retail" inputmode="decimal" required placeholder="Остальное — от ИП и организаций"></label>
 <label>Остаток вычета в «Моём налоге», ₽<input id="bonus" inputmode="decimal" required value="0"></label>
 <small>Укажите от 0 до 10 000 ₽. При нуле расчёт без вычета.</small></fieldset>
+<details id="patentBlock"><summary>Патент для ИП</summary>
+<p>В <a href="https://patent.nalog.ru/" target="_blank" rel="noopener">калькуляторе ФНС</a> выберите регион, муниципалитет, деятельность и срок. Перенесите стоимость до уменьшения на взносы.</p>
+<label>Регион и деятельность допускают ПСН?
+<select id="patentRight"><option>Уточнить</option><option>Да</option><option>Нет</option></select></label>
+<label>Доход за 2025 год по ПСН и УСН, ₽<input id="past" inputmode="decimal" placeholder="Если дохода не было, укажите 0"></label>
+<label>Срок патента в 2026 году
+<select id="term"><option>Весь год</option><option>Часть года, вся деятельность в этот срок</option><option>Есть доходы вне патента</option></select></label>
+<label>Стоимость за выбранный срок, ₽<input id="price" inputmode="decimal"></label>
+<label>Взносы к вычету за этот срок, ₽<input id="credit" inputmode="decimal"></label>
+<small>Укажите взносы за себя и работников, доступные для уменьшения патента, без повторного зачёта. При отсутствии вычета введите 0.</small>
+<label>Выплаты работникам на патенте
+<select id="payout"><option>Уточнить</option><option>Есть</option><option>Нет</option></select></label>
+<p>В модели численность за год считается равной средней за срок патента. Для сезонной работы проверьте её отдельно.</p>
+</details>
+<details><summary>ЕСХН для ИП и ООО</summary>
+<p><a href="https://www.nalog.gov.ru/rn77/taxation/taxes/eshn/" target="_blank" rel="noopener">Условия ФНС для сельхозпроизводителей</a></p>
+<label>Право на ЕСХН проверено?
+<select id="farmRight"><option>Уточнить</option><option>Да</option><option>Нет права</option></select></label>
+<label>Доля профильного дохода от реализации за год, %<input id="farmShare" inputmode="decimal"></label>
+<label>Региональная ставка ЕСХН, %<input id="farmRate" inputmode="decimal" value="6"></label>
+<label>НДС за весь год
+<select id="farmVat"><option>Уточнить</option><option>Освобождение подтверждено</option><option>Начисляется НДС</option></select></label>
+<p>Для освобождения проверьте уведомление и доход за прошлый год. При переходе на ЕСХН в этом году действуют особые условия. <a href="https://www.nalog.gov.ru/rn77/taxation/taxes/nds/" target="_blank" rel="noopener">Правила ФНС</a></p>
+<label>НДС с продаж за год, ₽<input id="salesVat" inputmode="decimal"></label>
+<label>НДС к вычету из переменных расходов, ₽<input id="variableVat" inputmode="decimal"></label>
+<label>НДС к вычету из постоянных расходов, ₽<input id="fixedVat" inputmode="decimal"></label>
+<label>Расходы, принимаемые для ЕСХН за год, ₽<input id="farmCosts" inputmode="decimal"></label>
+<small>Укажите расходы по налоговому учёту. Доход для ЕСХН принят равным выручке без НДС. Убытки прошлых лет и прочие доходы в модель не входят.</small>
+</details>
 <button class="primary">Рассчитать</button><button type="button" id="example">Загрузить учебный пример</button></form>
 <p>При открытии загружен пример из урока. Взносы работников включите в расходы один раз. Отдельное поле нужно для вычета.</p></section>
 <div id="results"></div></main>
@@ -89,6 +118,8 @@ $('fields').innerHTML=inputs.map(([title,value,hint],i)=>
  '<label id="label'+i+'">'+title+help(hint)+'<input required inputmode="decimal" id="v'+i+'" value="'+fmt(value)+'"></label>').join('')
 $('allowed').insertAdjacentHTML('beforebegin',help('Проверьте закон региона и ограничения по деятельности по ст. 3 закона № 17-ФЗ.'))
 const defaults={
+ patentLimit:['ПСН · лимит дохода, ₽',20000000],patentStaff:['ПСН · предел численности',15],patentCut:['ПСН · предел вычета с работниками, %',50],
+ farmMin:['ЕСХН · минимум профильного дохода, %',70],farmLimit:['ЕСХН · освобождение от НДС, ₽',60000000],
  npdLimit:['Доход НПД за год, ₽',2400000],individual:['НПД с физлиц, %',4],business:['НПД с ИП и организаций, %',6],
  d:['УСН доходы, %',6],dr:['УСН разница, %',15],min:['Минимум УСН, %',1],
  a:['АУСН доходы, %',8],ar:['АУСН разница, %',20],amin:['Минимум АУСН, %',3],corp:['Прибыль ООО, %',25],
@@ -213,6 +244,48 @@ function calculate(){
    values.push(tax,net)
    rows.push({id:'professional',title:'ИП на НПД · Без НДС',reason,net,values})
  }
+ const missing=id=>!$(id).value.trim()
+ const choice=id=>$(id).selectedIndex
+ if(!company){
+   let reason=''
+   if(gross>p.patentLimit)reason='Доход за 2026 год выше '+rub(p.patentLimit)
+   else if(number('past')>p.patentLimit)reason='Доход за 2025 год выше '+rub(p.patentLimit)
+   else if(count>p.patentStaff)reason='Численность выше '+fmt(p.patentStaff)+' чел.'
+   else if(choice('patentRight')===2)reason='Регион или деятельность не допускают ПСН'
+   else if(choice('term')===2)reason='Нужен отдельный расчёт доходов вне патента'
+   else if(!choice('patentRight')||!choice('payout')||['past','price','credit'].some(missing))reason='Заполните раздел «Патент для ИП»'
+   else if(count>0&&choice('payout')===2)reason='Проверьте численность и выплаты работникам'
+   const cost=number('price')
+   const credit=Math.min(number('credit'),cost*(choice('payout')===1?p.patentCut/100:1))
+   const tax=cost-credit
+   const values=rows[0].values.slice(0,7)
+   const net=values[6]-tax
+   values.push(tax,net)
+   rows.push({id:'patent',title:'ПСН · Патент',reason,net,values,
+     note:'Стоимость '+rub(cost)+' минус вычет '+rub(credit)+' за выбранный срок.'})
+ }
+ const taxed=choice('farmVat')===2
+ const vatFields=['salesVat','variableVat','fixedVat']
+ const [sales,inputV,inputF]=vatFields.map(id=>taxed?number(id):0)
+ let reason=''
+ if(choice('farmRight')===2)reason='Нет права на ЕСХН'
+ else if(!missing('farmShare')&&number('farmShare')<p.farmMin)reason='Доля профильного дохода ниже '+p.farmMin+'%'
+ else if(choice('farmVat')===1&&gross>p.farmLimit)reason='Доход выше '+rub(p.farmLimit)+'. Проверьте дату утраты освобождения'
+ else if(!choice('farmRight')||!choice('farmVat')||['farmShare','farmRate','farmCosts'].some(missing)||(taxed&&vatFields.some(missing)))reason='Заполните раздел ЕСХН'
+ else if(sales>gross||inputV>variable*vShare/100||inputF>fixed*fShare/100)reason='НДС превышает соответствующую сумму с НДС'
+ const values=rows[0].values.slice(0,7)
+ values[0]-=sales
+ values[1]-=inputV
+ values[3]+=inputV-sales
+ values[4]-=inputF
+ values[6]+=inputV+inputF-sales
+ const base=Math.max(0,values[0]-number('farmCosts'))
+ const tax=base*number('farmRate')/100
+ const net=values[6]-tax
+ values.push(tax,net)
+ if(taxed)values.push(sales,inputV+inputF,sales-inputV-inputF)
+ rows.push({id:'farm',title:'ЕСХН'+(taxed?' с НДС':choice('farmVat')?' без НДС':''),reason,net,values,
+   note:'Налоговая база '+rub(base)+' × '+number('farmRate')+'%.'})
  return rows
 }
 const labels=['Выручка без НДС','Переменные с НДС¹','Переменные без НДС','Валовая прибыль','Постоянные с НДС¹','Постоянные без НДС','Операционная прибыль','Налог по режиму','Чистая прибыль','НДС с продаж','НДС к вычету','НДС к уплате']
@@ -222,6 +295,11 @@ function report(row){
  '</table><small>¹ Покупки у поставщиков с НДС показаны за вычетом возмещаемого налога.</small></details>'
 }
 function render(){
+ $('patentBlock').hidden=Boolean($('kind').selectedIndex)
+ for(const field of $('patentBlock').querySelectorAll('input,select'))field.disabled=$('patentBlock').hidden
+ for(const id of ['salesVat','variableVat','fixedVat']){
+   $(id).disabled=$(id).parentElement.hidden=$('farmVat').selectedIndex!==2
+ }
  $('npd').hidden=$('npd').disabled=Boolean($('kind').selectedIndex)
  $('retail').required=false
  $('label8').hidden=!$('kind').selectedIndex
@@ -243,13 +321,17 @@ function render(){
  return '<td data-name="'+name+'" class="'+(r.reason?'off':r===best?'win':'')+'">'+(r.reason?'Недоступно. '+r.reason:'<button data-row="'+r.id+'">'+rub(r.net)+'</button>')+(mode===2&&!level?help(note):'')+'</td>'
  }).join('')+'</tr>').join('')
  const npd=rows.find(row=>row.id==='professional')
+ for(const row of rows.filter(item=>item.id==='patent'||item.id==='farm')){
+   const content=row.reason?'Вне сравнения. '+row.reason:'<button data-row="'+row.id+'">'+rub(row.net)+'</button><br>'+row.note
+   matrix+='<tr><th>'+row.title+'</th><td data-name="" colspan="5" class="'+(row.reason?'off':row===best?'win':'')+'">'+content+'</td></tr>'
+ }
  const transition=npd && (number('v0')>p.npdLimit || number('v6')>0 ||
    $('employees').selectedIndex===2 || $('eligible').selectedIndex===2)
  const guidance=transition ? `<section style="border-left:4px solid #dbad4c">
    <h2>Если ИП утратил право на НПД</h2>
    <strong>Срок уведомления — 20 календарных дней с даты снятия с учёта по НПД.</strong>
    <p>Проверьте дату в «Моём налоге». При соблюдении условий можно перейти на УСН, АУСН, патент или ЕСХН с даты снятия с учёта. Если не оформить переход на спецрежим, применяется ОСНО.</p>
-   <p>Прогноз выручки сам по себе не запускает срок. Здесь сравниваются полные годы. Для перехода в середине года отдельно рассчитайте доходы на НПД и на новом режиме. Патент и ЕСХН в таблицу не входят.</p>
+   <p>Прогноз выручки сам по себе не запускает срок. Здесь сравниваются полные годы. Для перехода в середине года отдельно рассчитайте доходы на НПД и на новом режиме.</p>
    <a href="https://www.consultant.ru/document/cons_doc_LAW_311977/2bb08edc2a4b6527f0ea140a12ce1c6e35a6eddf/" target="_blank" rel="noopener">Статья 15 закона № 422-ФЗ</a>
  </section>` : ''
  if(npd){
@@ -300,9 +382,9 @@ $('dataForm').oninput=e=>{
  if(field.tagName==='INPUT'){
  if(!e.isComposing)groupDigits(field)
  const value=number(field.id)
- const percent=['v2','v4','v8','retail'].includes(field.id)
- const max=field.id==='bonus'?10000:percent?100:1e14
- const valid=(field.id==='retail'&&!field.value)||(/^\d+([,.]\d{1,2})?$/.test(field.value.replace(/\s/g,''))&&value<=max)
+ const percent=['v2','v4','v8','retail','farmShare'].includes(field.id)
+ const max=field.id==='bonus'?10000:field.id==='farmRate'?6:percent?100:1e14
+ const valid=(!field.required&&!field.value)||(/^\d+([,.]\d{1,2})?$/.test(field.value.replace(/\s/g,''))&&value<=max)
  field.setCustomValidity(valid?'':'Проверьте число и допустимую долю')
  }
  render()
