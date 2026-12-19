@@ -119,6 +119,7 @@ details:has(.error:not(:empty)){outline:2px solid #bb382b}
 <label>НДС к вычету из постоянных расходов, ₽<input id="fixedVat" inputmode="decimal"></label>
 <label>Расходы, принимаемые для ЕСХН за год, ₽<input id="farmCosts" inputmode="decimal"></label>
 <small id="farmWarning" class="error" role="status"></small>
+<p id="farmResult" role="status"></p>
 <small>Укажите расходы по налоговому учёту. Доход для ЕСХН принят равным выручке без НДС. Убытки прошлых лет и прочие доходы в модель не входят.</small>
 </details>
 </div>
@@ -499,6 +500,7 @@ function render(){
    if(Number.isFinite(totalCosts()))$('farmCosts').value=totalCosts().toLocaleString('ru')
  }
  $('farmWarning').textContent=''
+ $('farmResult').textContent=''
  for(const field of $('dataForm').querySelectorAll('input[inputmode]')){
    const message=field.matches(':invalid')?field.validationMessage:''
    field.setAttribute('aria-invalid',String(Boolean(message)))
@@ -530,7 +532,13 @@ function render(){
  return '<td data-name="'+caption+'" class="'+(r.reason?'off':r===best?'win':'')+'">'+content+(relief?help(note):'')+'</td>'
  }).join('')+'</tr>').join('')
  const npd=rows.find(row=>row.id==='professional')
- for(const row of rows.filter(item=>item.id==='patent'||item.id==='farm')){
+ const farm=rows.find(row=>row.id==='farm')
+ if(!farm.reason){
+   $('farmResult').textContent=farm.note+' Налог за год — '+rub(farm.values[7])+'. Чистая прибыль — '+rub(farm.net)+'.'
+ }else if(!$('farmWarning').textContent){
+   $('farmResult').textContent='Вне сравнения. '+farm.reason
+ }
+ for(const row of rows.filter(item=>item.id==='patent')){
    const content=row.reason?exclusionMessage(row.reason):'<button data-row="'+row.id+'">'+rub(row.net)+'</button><br>'+row.note
    matrix+='<tr><th>'+row.title+'</th><td data-name="" colspan="5" class="'+(row.reason?'off':row===best?'win':'')+'">'+content+'</td></tr>'
  }
