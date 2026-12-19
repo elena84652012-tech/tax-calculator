@@ -100,7 +100,9 @@ const defaults={
  if(i<4)defaults['edge'+i]=['Верхняя граница, ₽',[2400000,5000000,20000000,50000000][i]]
 })
 let p=Object.fromEntries(Object.entries(defaults).map(([key,pair])=>[key,pair[1]]))
-$('params').insertAdjacentHTML('afterbegin',Object.entries(defaults).map(([key,[name]])=>'<label>'+name+'<input required type="number" step="any" min="'+(key==='factor'?0.001:0)+'" '+(name.includes('%')?'max="100"':'')+' id="p'+key+'"></label>').join(''))
+$('params').insertAdjacentHTML('afterbegin',Object.entries(defaults).map(([key,[name]])=>
+ '<label>'+name+'<input required inputmode="decimal" id="p'+key+'"></label>'
+).join(''))
 function limits(){
  const factor=number('pfactor')
  $('limits').innerHTML=['income','base','assets','quarter'].map((key,i)=>{
@@ -109,12 +111,30 @@ function limits(){
  }).join('')
 }
 $('settings').onclick=()=>{
- for(const key in p)$('p'+key).value=p[key]
+ for(const key in p){
+   const field=$('p'+key)
+   field.value=p[key].toLocaleString('ru-RU',{minimumFractionDigits:key==='factor'?3:0,maximumFractionDigits:15})
+   field.setCustomValidity('')
+ }
  limits()
  $('panel').showModal()
 }
 $('closePanel').onclick=()=>$('panel').close()
-$('params').oninput=limits
+$('params').oninput=e=>{
+ const field=e.target
+ if(e.isComposing)return
+ groupDigits(field)
+ const key=field.id.slice(1)
+ const value=number(field.id)
+ const raw=field.value.replace(/\s/g,'')
+ let message=''
+ if(!/^\d+([,.]\d{1,15})?$/.test(raw)||value>Number.MAX_SAFE_INTEGER)message='Введите неотрицательное число'
+ else if(key==='factor'&&value<0.001)message='Минимальный коэффициент — 0,001'
+ else if(defaults[key][0].includes('%')&&value>100)message='Максимальная ставка — 100%'
+ field.setCustomValidity(message)
+ if($('params').matches(':valid'))limits()
+ else $('limits').textContent='Для пересчёта проверьте значения параметров'
+}
 $('params').onsubmit=e=>{
  e.preventDefault()
  const next=Object.fromEntries(Object.keys(p).map(k=>[k,number('p'+k)]))
@@ -251,7 +271,7 @@ $('results').onclick=e=>{
  }
 }
 // При стирании рядом с пробелом захватываем и соседнюю цифру.
-$('dataForm').onbeforeinput=e=>{
+$('params').onbeforeinput=$('dataForm').onbeforeinput=e=>{
  const field=e.target
  if(field.tagName!=='INPUT'||field.selectionStart!==field.selectionEnd)return
  const pos=field.selectionStart
@@ -264,7 +284,7 @@ $('dataForm').onbeforeinput=e=>{
 }
 function groupDigits(field){
  const raw=field.value.replace(/\s/g,'')
- if(!/^\d{1,15}([,.]\d{0,2})?$/.test(raw))return
+ if(!/^\d{1,16}([,.]\d{0,15})?$/.test(raw))return
  const before=field.value.slice(0,field.selectionStart).replace(/\s/g,'')
  const grouped=raw.replace(/^\d+/,digits=>digits.replace(/\B(?=(\d{3})+(?!\d))/g,'\u00a0'))
  if(grouped===field.value)return
