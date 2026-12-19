@@ -59,6 +59,7 @@ dialog{width:min(500px,95vw);margin:auto}dialog::backdrop{background:#12382f77}
 #stale:not(:empty){padding:14px;margin-bottom:14px;border-radius:12px;background:#fff0ed;color:#93251b;font-weight:600}
 #stale:not(:empty)+#results{opacity:.45}
 details:has(.error:not(:empty)){outline:2px solid #bb382b}
+[hidden]{display:none!important}
 </style>
 <header><div><small>УЧЕБНЫЙ РАСЧЁТ • 2026</small><h1>Налоговый калькулятор для выбора системы налогообложения</h1></div><button id="settings">⚙ Ставки и лимиты</button></header>
 <main><section><h2>Данные за календарный год</h2>
@@ -67,9 +68,12 @@ details:has(.error:not(:empty)){outline:2px solid #bb382b}
 <label id="branchLabel" hidden>Подразделения ООО
 <select id="branch"><option>Нет</option><option>Есть филиал</option><option>Есть обособленное подразделение без филиала</option></select></label>
 <label>Деятельность и регион допускают АУСН<select id="allowed"><option>Да</option><option>Нет</option></select></label>
+<label>ОСНО · освобождение от НДС по ст. 145 НК РФ
+<select id="osnoRelief"><option>Не учитывать</option><option>Условия проверены на весь год</option></select></label>
+<small id="reliefHint"></small>
 <button class="primary">Рассчитать</button>
 <button type="button" id="example">Загрузить учебный пример</button>
-<p>При открытии загружен пример из урока.</p>
+<p>При открытии доли расходов с НДС равны 0%. Кнопка примера восстановит все данные урока, включая доли 60% и 30%.</p>
 <div class="extras">
 <h3>Дополнительные режимы</h3>
 <p id="companyHint" hidden>Выбрано ООО. Из дополнительных режимов можно проверить ЕСХН. Чтобы увидеть НПД и патент, выберите ИП в поле «Форма бизнеса» вверху.</p>
@@ -115,6 +119,7 @@ details:has(.error:not(:empty)){outline:2px solid #bb382b}
 <label>НДС к вычету из постоянных расходов, ₽<input id="fixedVat" inputmode="decimal"></label>
 <label>Расходы, принимаемые для ЕСХН за год, ₽<input id="farmCosts" inputmode="decimal"></label>
 <small id="farmWarning" class="error" role="status"></small>
+<p id="farmResult" role="status"></p>
 <small>Укажите расходы по налоговому учёту. Доход для ЕСХН принят равным выручке без НДС. Убытки прошлых лет и прочие доходы в модель не входят.</small>
 </details>
 </div>
@@ -169,7 +174,8 @@ $('fields').innerHTML=inputs.map(([title,value,hint],i)=>
 $('allowed').insertAdjacentHTML('beforebegin',help('Проверьте закон региона и ограничения по деятельности по ст. 3 закона № 17-ФЗ.'))
 $('label1').insertAdjacentHTML('beforebegin',`
  <label>Расходы с НДС задаются
- <select id="shareMode"><option>В процентах</option><option>В рублях — рассчитать доли</option></select></label>`)
+ <select id="shareMode"><option>В процентах</option><option>В рублях — рассчитать доли</option></select></label>
+ <small>Если входящий НДС не выделяете, оставьте 0 и укажите расходы полностью. Для сравнения с вычетом НДС укажите фактические покупки с НДС.</small>`)
 for(const index of [2,4]){
  $('label'+index).insertAdjacentHTML('beforebegin',`
    <label hidden>Из них с НДС за год, ₽
@@ -227,7 +233,7 @@ function limits(){
  const factor=number('pfactor')
  $('limits').innerHTML=['income','base','assets','quarter'].map((key,i)=>{
  const multiplier=i===3?4:factor,base=number('p'+key)
- return '<p>'+['Доход УСН','Порог НДС','ОС УСН','ОСНО за год'][i]+' · '+fmt(base)+' × '+multiplier.toLocaleString('ru',{minimumFractionDigits:i===3?0:3})+' = '+rub(base*multiplier)+'</p>'
+ return '<p>'+['Доход УСН','Порог НДС','ОС УСН','ОСНО · годовой ориентир модели'][i]+' · '+fmt(base)+' × '+multiplier.toLocaleString('ru',{minimumFractionDigits:i===3?0:3})+' = '+rub(base*multiplier)+'</p>'
  }).join('')
 }
 $('settings').onclick=()=>{
@@ -329,7 +335,10 @@ function calculate(){
  if(!reason&&value>max)reason=name+' '+(unit===' ₽'?fmt(value):value.toLocaleString('ru'))+unit+' выше лимита '+fmt(max)+unit
  }
  if(mode===2){
- if(!level)check('Доход',revenue,p.quarter*4)
+ if(!level){
+   if(!$('osnoRelief').selectedIndex)reason='Освобождение по ст. 145 НК РФ не выбрано'
+   else if(revenue>p.quarter*4)reason='Выручка выше годового ориентира модели '+rub(p.quarter*4)+'. Проверьте выручку по месяцам'
+ }
  }else{
  check('Доход',revenue,auto?p.auto:Math.round(p.income*p.factor))
  if(!auto&&!reason){
@@ -349,7 +358,8 @@ function calculate(){
  const net=profit-tax
  const values=[revenue,netV,variable-v,margin,netF,fixed-f+staffCost,profit,tax,net]
  if(level)values.push(outgoing,incoming,outgoing-incoming)
- rows.push({level,mode,reason,net,values,vatLabel,title:names[mode]+' · '+rate,id:'r'+level+mode})
+ const title=mode===2&&!level?'ОСНО · освобождение от НДС по ст. 145 НК РФ':names[mode]+' · '+rate
+ rows.push({level,mode,reason,net,values,vatLabel,title,id:'r'+level+mode})
  }
  }
  if(!company){
@@ -490,6 +500,7 @@ function render(){
    if(Number.isFinite(totalCosts()))$('farmCosts').value=totalCosts().toLocaleString('ru')
  }
  $('farmWarning').textContent=''
+ $('farmResult').textContent=''
  for(const field of $('dataForm').querySelectorAll('input[inputmode]')){
    const message=field.matches(':invalid')?field.validationMessage:''
    field.setAttribute('aria-invalid',String(Boolean(message)))
@@ -508,15 +519,26 @@ function render(){
  const gap=next?Math.round(best.net-next.net):0
  const scale=Math.max(1,...ranked.map(r=>Math.abs(r.net)))
  const bars=ranked.map(r=>'<button class="bar" data-row="'+r.id+'"><span class="row"><span>'+r.title+'</span><b>'+rub(r.net)+'</b></span><span class="track"><i style="width:'+Math.abs(r.net)/scale*100+'%;background:'+(r.net<0?'#b55d47':r===best?'#dbad4c':'#198570')+'"></i></span></button>').join('')
- const note='Освобождение от НДС по ст. 145 НК РФ в модели проверяется по выручке до '+rub(p.quarter)+' за три последовательных месяца. Годовой ориентир '+rub(p.quarter*4)+' предполагает равномерную выручку. При сезонности проверьте каждый трёхмесячный отрезок.'
+ const note='По ст. 145 НК РФ проверьте выручку без НДС за три предшествующих последовательных календарных месяца (до '+rub(p.quarter)+' включительно), остальные условия и подачу уведомления. '+rub(p.quarter*4)+' за год — ориентир при равномерной выручке.'
+ $('reliefHint').textContent=note+' Освобождение отдельных операций по ст. 149 НК РФ здесь не моделируется.'
  const generalRate=rows.find(row=>row.level===2).vatLabel
  let matrix=['Без НДС',p.low+'% / '+p.high+'%',generalRate].map((rate,level)=>'<tr><th>'+rate+'</th>'+names.map((name,mode)=>{
  const r=rows.find(item=>item.mode===mode&&item.level===level)
  if(!r)return '<td class="empty">—</td>'
- return '<td data-name="'+name+'" class="'+(r.reason?'off':r===best?'win':'')+'">'+(r.reason?'Недоступно. '+r.reason:'<button data-row="'+r.id+'">'+rub(r.net)+'</button>')+(mode===2&&!level?help(note):'')+'</td>'
+ const relief=mode===2&&!level
+ const caption=relief?'ОСНО · ст. 145 НК РФ':name
+ const content=r.reason?(relief?'Вне сравнения. ':'Недоступно. ')+r.reason:
+   '<button data-row="'+r.id+'">'+(relief?'Освобождение по ст. 145<br>':'')+rub(r.net)+'</button>'
+ return '<td data-name="'+caption+'" class="'+(r.reason?'off':r===best?'win':'')+'">'+content+(relief?help(note):'')+'</td>'
  }).join('')+'</tr>').join('')
  const npd=rows.find(row=>row.id==='professional')
- for(const row of rows.filter(item=>item.id==='patent'||item.id==='farm')){
+ const farm=rows.find(row=>row.id==='farm')
+ if(!farm.reason){
+   $('farmResult').textContent=farm.note+' Налог за год — '+rub(farm.values[7])+'. Чистая прибыль — '+rub(farm.net)+'.'
+ }else if(!$('farmWarning').textContent){
+   $('farmResult').textContent='Вне сравнения. '+farm.reason
+ }
+ for(const row of rows.filter(item=>item.id==='patent')){
    const content=row.reason?exclusionMessage(row.reason):'<button data-row="'+row.id+'">'+rub(row.net)+'</button><br>'+row.note
    matrix+='<tr><th>'+row.title+'</th><td data-name="" colspan="5" class="'+(row.reason?'off':row===best?'win':'')+'">'+content+'</td></tr>'
  }
@@ -593,15 +615,28 @@ for(const field of $('dataForm').querySelectorAll('input[inputmode]')){
 }
 $('dataForm').oninput=e=>{
  const field=e.target
- if(field.id==='shareMode'&&field.selectedIndex){
+ if(field.id==='shareMode'){
    for(const i of [2,4]){
      const amount=$('amount'+i)
-     const initial=number('v'+(i-1))*number('v'+i)/100
-     if(!amount.value&&Number.isFinite(initial))amount.value=initial.toLocaleString('ru',{maximumFractionDigits:2})
+     const percent=$('v'+i)
+     const total=number('v'+(i-1))
+     const toRubles=field.selectedIndex===1
+     const source=toRubles?percent:amount
+     const target=toRubles?amount:percent
+     if(!source.validity.valid||!Number.isFinite(total))continue
+     if(source.dataset.converted===source.value&&source.dataset.total===String(total))continue
+     const value=number(source.id)
+     const converted=toRubles?total*value/100:(total?value*100/total:0)
+     target.value=converted.toLocaleString('ru',{maximumFractionDigits:2})
+     target.dataset.error=''
+     target.dataset.converted=target.value
+     target.dataset.total=String(total)
+     delete source.dataset.converted
    }
  }
  if(field.matches('input[inputmode]')){
  if(e.isComposing)return
+ delete field.dataset.converted
  if(field.id==='farmCosts')manualCosts=true
  const percent=['v2','v4','v8','retail','farmShare','farmRate','injury'].includes(field.id)
  const money=!percent&&field.id!=='v6'
@@ -633,9 +668,12 @@ $('example').onclick=()=>{
  $('dataForm').reset()
  $('dataForm').querySelectorAll('input').forEach(field=>{
    field.dataset.error=''
+   delete field.dataset.converted
    field.setCustomValidity('')
  })
  render()
 }
+$('v2').value='0'
+$('v4').value='0'
 render()
 </script></html>
