@@ -294,6 +294,10 @@ function report(row){
  row.values.map((value,i)=>'<tr><td>'+labels[i]+'</td><td>'+rub(value)+'</td><td>'+(row.values[0]?(100*value/row.values[0]).toLocaleString('ru',{maximumFractionDigits:2})+'%':'—')+'</td></tr>').join('')+
  '</table><small>¹ Покупки у поставщиков с НДС показаны за вычетом возмещаемого налога.</small></details>'
 }
+function exclusionMessage(reason){
+ const message='Вне сравнения. '+reason
+ return /^(Заполните|Укажите|Подтвердите) /.test(reason)?'<strong>'+message+'</strong>':message
+}
 function render(){
  $('patentBlock').hidden=Boolean($('kind').selectedIndex)
  for(const field of $('patentBlock').querySelectorAll('input,select'))field.disabled=$('patentBlock').hidden
@@ -322,7 +326,7 @@ function render(){
  }).join('')+'</tr>').join('')
  const npd=rows.find(row=>row.id==='professional')
  for(const row of rows.filter(item=>item.id==='patent'||item.id==='farm')){
-   const content=row.reason?'Вне сравнения. '+row.reason:'<button data-row="'+row.id+'">'+rub(row.net)+'</button><br>'+row.note
+   const content=row.reason?exclusionMessage(row.reason):'<button data-row="'+row.id+'">'+rub(row.net)+'</button><br>'+row.note
    matrix+='<tr><th>'+row.title+'</th><td data-name="" colspan="5" class="'+(row.reason?'off':row===best?'win':'')+'">'+content+'</td></tr>'
  }
  const transition=npd && (number('v0')>p.npdLimit || number('v6')>0 ||
@@ -336,7 +340,7 @@ function render(){
  </section>` : ''
  if(npd){
    matrix+='<tr><th>ИП на НПД без НДС</th><td colspan="5" data-name="" class="'+(npd.reason?'off':npd===best?'win':'')+'">'+
-     (npd.reason?'Вне сравнения. '+npd.reason:'<button data-row="professional">'+rub(npd.net)+'</button>')+'</td></tr>'
+     (npd.reason?exclusionMessage(npd.reason):'<button data-row="professional">'+rub(npd.net)+'</button>')+'</td></tr>'
  }
  $('results').innerHTML='<section class="hero"><b>'+(best.net<0?'МИНИМАЛЬНЫЙ УБЫТОК':'ВЫГОДНЕЕ ВСЕГО')+'</b><h2>'+best.title+'</h2><strong>'+rub(best.net)+'</strong>Чистая прибыль за год<br>'+(next?(gap?'На '+rub(gap)+' больше, чем у варианта «'+next.title+'»':'Первое место делят несколько вариантов'):'Единственный доступный вариант')+'</section>'+
  (npd?'<p>НПД · '+(npd.reason||'Учтён в сравнении. Личные взносы ИП по другим режимам в модели урока отдельно из прибыли не вычитаются.')+'</p>':'')+
