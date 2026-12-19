@@ -27,6 +27,17 @@ dialog{width:min(500px,95vw);margin:auto}dialog::backdrop{background:#12382f77}
 <form id="dataForm"><label>Форма бизнеса<select id="kind"><option>ИП</option><option>ООО</option></select></label>
 <div id="fields"></div>
 <label>Деятельность и регион допускают АУСН<select id="allowed"><option>Да</option><option>Нет</option></select></label>
+<fieldset id="npd" style="border:0;padding:0;margin:0"><h3>НПД для ИП</h3>
+<small>НПД доступен также физлицам без ИП. Здесь сравниваются режимы для бизнеса. <a href="https://npd.nalog.ru/" target="_blank" rel="noopener">Условия ФНС</a></small>
+<label>Есть работники по трудовым договорам?
+<select id="employees"><option>Уточнить</option><option>Нет</option><option>Да</option></select></label>
+<small>Даже один работник по трудовому договору исключает НПД. При нулевой средней численности подтвердите отсутствие работников.</small>
+<label>Деятельность и доходы подходят для НПД?
+<select id="eligible"><option>Нужно проверить</option><option>Да</option><option>Нет</option></select></label>
+<small>Проверьте статьи 4 и 6 закона № 422-ФЗ. Например, перепродажа закупленных товаров запрещена. Доходы от услуг нынешнему работодателю или бывшему, если прошло менее двух лет после увольнения, не облагаются НПД.</small>
+<label>Доля выручки от физлиц за год, %<input id="retail" inputmode="decimal" required placeholder="Остальное — от ИП и организаций"></label>
+<label>Остаток вычета в «Моём налоге», ₽<input id="bonus" inputmode="decimal" required value="0"></label>
+<small>Укажите от 0 до 10 000 ₽. При нуле расчёт без вычета.</small></fieldset>
 <button class="primary">Рассчитать</button><button type="button" id="example">Загрузить учебный пример</button></form>
 <p>При открытии загружен пример из урока. Взносы работников включите в расходы один раз. Отдельное поле нужно для вычета.</p></section>
 <div id="results"></div></main>
@@ -78,6 +89,7 @@ $('fields').innerHTML=inputs.map(([title,value,hint],i)=>
  '<label id="label'+i+'">'+title+help(hint)+'<input required inputmode="decimal" id="v'+i+'" value="'+fmt(value)+'"></label>').join('')
 $('allowed').insertAdjacentHTML('beforebegin',help('Проверьте закон региона и ограничения по деятельности по ст. 3 закона № 17-ФЗ.'))
 const defaults={
+ npdLimit:['Доход НПД за год, ₽',2400000],individual:['НПД с физлиц, %',4],business:['НПД с ИП и организаций, %',6],
  d:['УСН доходы, %',6],dr:['УСН разница, %',15],min:['Минимум УСН, %',1],
  a:['АУСН доходы, %',8],ar:['АУСН разница, %',20],amin:['Минимум АУСН, %',3],corp:['Прибыль ООО, %',25],
  low:['НДС первый уровень, %',5],high:['НДС второй уровень, %',7],vat:['Стандартный НДС, %',22],
@@ -163,6 +175,24 @@ function calculate(){
  rows.push({level,mode,reason,net,values,title:names[mode]+' · '+rate,id:'r'+level+mode})
  }
  }
+ if(!company){
+   let reason=''
+   if(gross>p.npdLimit)reason='Доход выше лимита '+rub(p.npdLimit)
+   else if(count>0||$('employees').selectedIndex===2)reason='Нельзя нанимать работников по трудовым договорам'
+   else if(!$('employees').selectedIndex)reason='Подтвердите отсутствие работников по трудовым договорам'
+   else if($('eligible').selectedIndex===0)reason='Подтвердите право на НПД по деятельности и доходам'
+   else if($('eligible').selectedIndex===2)reason='Деятельность или доходы не подходят для НПД'
+   else if(!$('retail').value.trim())reason='Укажите долю выручки от физлиц'
+   const retail=gross*number('retail')/100
+   const business=gross-retail
+   const accrued=(retail*p.individual+business*p.business)/100
+   const deduction=Math.min(number('bonus'),(retail+2*business)/100,accrued)
+   const tax=accrued-deduction
+   const values=rows[0].values.slice(0,7)
+   const net=values[6]-tax
+   values.push(tax,net)
+   rows.push({id:'professional',title:'ИП на НПД · Без НДС',reason,net,values})
+ }
  return rows
 }
 const labels=['Выручка без НДС','Переменные с НДС¹','Переменные без НДС','Валовая прибыль','Постоянные с НДС¹','Постоянные без НДС','Операционная прибыль','Налог по режиму','Чистая прибыль','НДС с продаж','НДС к вычету','НДС к уплате']
@@ -172,6 +202,8 @@ function report(row){
  '</table><small>¹ Покупки у поставщиков с НДС показаны за вычетом возмещаемого налога.</small></details>'
 }
 function render(){
+ $('npd').hidden=$('npd').disabled=Boolean($('kind').selectedIndex)
+ $('retail').required=false
  $('label8').hidden=!$('kind').selectedIndex
  $('v8').disabled=$('label8').hidden
  if(!$('dataForm').checkValidity()){
@@ -185,12 +217,18 @@ function render(){
  const scale=Math.max(1,...ranked.map(r=>Math.abs(r.net)))
  const bars=ranked.map(r=>'<button class="bar" data-row="'+r.id+'"><span class="row"><span>'+r.title+'</span><b>'+rub(r.net)+'</b></span><span class="track"><i style="width:'+Math.abs(r.net)/scale*100+'%;background:'+(r.net<0?'#b55d47':r===best?'#dbad4c':'#198570')+'"></i></span></button>').join('')
  const note='Освобождение от НДС по ст. 145 НК РФ в модели проверяется по выручке до '+rub(p.quarter)+' за три последовательных месяца. Годовой ориентир '+rub(p.quarter*4)+' предполагает равномерную выручку. При сезонности проверьте каждый трёхмесячный отрезок.'
- const matrix=['Без НДС',p.low+'% / '+p.high+'%',p.vat+'%'].map((rate,level)=>'<tr><th>'+rate+'</th>'+names.map((name,mode)=>{
+ let matrix=['Без НДС',p.low+'% / '+p.high+'%',p.vat+'%'].map((rate,level)=>'<tr><th>'+rate+'</th>'+names.map((name,mode)=>{
  const r=rows.find(item=>item.mode===mode&&item.level===level)
  if(!r)return '<td>—</td>'
  return '<td data-name="'+name+'" class="'+(r.reason?'off':r===best?'win':'')+'">'+(r.reason?'Недоступно. '+r.reason:'<button data-row="'+r.id+'">'+rub(r.net)+'</button>')+(mode===2&&!level?help(note):'')+'</td>'
  }).join('')+'</tr>').join('')
+ const npd=rows.find(row=>row.id==='professional')
+ if(npd){
+   matrix+='<tr><th>ИП на НПД без НДС</th><td colspan="5" data-name="" class="'+(npd.reason?'off':npd===best?'win':'')+'">'+
+     (npd.reason?'Вне сравнения. '+npd.reason:'<button data-row="professional">'+rub(npd.net)+'</button>')+'</td></tr>'
+ }
  $('results').innerHTML='<section class="hero"><b>'+(best.net<0?'МИНИМАЛЬНЫЙ УБЫТОК':'ВЫГОДНЕЕ ВСЕГО')+'</b><h2>'+best.title+'</h2><strong>'+rub(best.net)+'</strong>Чистая прибыль за год<br>'+(next?(gap?'На '+rub(gap)+' больше, чем у варианта «'+next.title+'»':'Первое место делят несколько вариантов'):'Единственный доступный вариант')+'</section>'+
+ (npd?'<p>НПД · '+(npd.reason||'Учтён в сравнении. Личные взносы ИП по другим режимам в модели урока отдельно из прибыли не вычитаются.')+'</p>':'')+
  '<section><h2>Чистая прибыль за год</h2>'+bars+'<p>Нажмите на строку, чтобы увидеть расчёт.</p></section>'+
  '<section><h2>Сравнение режимов</h2><p>Показатели за календарный год</p><table class="matrix"><thead><tr><th>НДС</th>'+names.map(n=>'<th>'+n.replace('Доходы минус расходы','Д − Р')+'</th>').join('')+'</tr></thead><tbody>'+matrix+'</tbody></table><p>Калькулятор проверяет лимиты по доходу, численности работников, стоимости основных средств и доле участия юридических лиц. Отдельно проверьте наличие филиалов, вид деятельности и условия АУСН в вашем регионе.</p><p>Учебная модель урока 4.13 использует план за год. Она не учитывает доход прошлого года, месяц перехода на НДС и все особенности страховых взносов. Для принятия решения нужна отдельная проверка.</p></section>'+
  '<section><h2>Как получилась эта сумма</h2>'+ranked.map(report).join('')+'</section>'
@@ -233,15 +271,16 @@ $('dataForm').oninput=e=>{
  if(field.tagName==='INPUT'){
  if(!e.isComposing)groupDigits(field)
  const value=number(field.id)
- const percent=['v2','v4','v8'].includes(field.id)
- const valid=/^\d+([,.]\d{1,2})?$/.test(field.value.replace(/\s/g,''))&&value<= (percent?100:1e14)
+ const percent=['v2','v4','v8','retail'].includes(field.id)
+ const max=field.id==='bonus'?10000:percent?100:1e14
+ const valid=(field.id==='retail'&&!field.value)||(/^\d+([,.]\d{1,2})?$/.test(field.value.replace(/\s/g,''))&&value<=max)
  field.setCustomValidity(valid?'':'Проверьте число и допустимую долю')
  }
  render()
 }
 $('dataForm').onfocusout=e=>{
  const field=e.target
- if(field.tagName==='INPUT'&&field.validity.valid)field.value=number(field.id).toLocaleString('ru')
+ if(field.tagName==='INPUT'&&field.value&&field.validity.valid)field.value=number(field.id).toLocaleString('ru')
 }
 $('dataForm').onsubmit=e=>{
  e.preventDefault()
@@ -250,7 +289,7 @@ $('dataForm').onsubmit=e=>{
 }
 $('example').onclick=()=>{
  $('dataForm').reset()
- inputs.forEach((_,i)=>$('v'+i).setCustomValidity(''))
+ $('dataForm').querySelectorAll('input').forEach(field=>field.setCustomValidity(''))
  render()
 }
 render()
