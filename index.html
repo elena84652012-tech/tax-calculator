@@ -203,9 +203,35 @@ $('results').onclick=e=>{
  details.scrollIntoView({block:'center'})
  }
 }
+// При стирании рядом с пробелом захватываем и соседнюю цифру.
+$('dataForm').onbeforeinput=e=>{
+ const field=e.target
+ if(field.tagName!=='INPUT'||field.selectionStart!==field.selectionEnd)return
+ const pos=field.selectionStart
+ if(e.inputType==='deleteContentBackward'&&/\s/.test(field.value.charAt(pos-1))){
+   field.setSelectionRange(Math.max(0,pos-2),pos)
+ }
+ if(e.inputType==='deleteContentForward'&&/\s/.test(field.value.charAt(pos))){
+   field.setSelectionRange(pos,pos+2)
+ }
+}
+function groupDigits(field){
+ const raw=field.value.replace(/\s/g,'')
+ if(!/^\d{1,15}([,.]\d{0,2})?$/.test(raw))return
+ const before=field.value.slice(0,field.selectionStart).replace(/\s/g,'')
+ const grouped=raw.replace(/^\d+/,digits=>digits.replace(/\B(?=(\d{3})+(?!\d))/g,'\u00a0'))
+ if(grouped===field.value)return
+ let cursor=0
+ for(let count=0;count<before.length;cursor++){
+   if(!/\s/.test(grouped[cursor]))count++
+ }
+ field.value=grouped
+ field.setSelectionRange(cursor,cursor)
+}
 $('dataForm').oninput=e=>{
  const field=e.target
  if(field.tagName==='INPUT'){
+ if(!e.isComposing)groupDigits(field)
  const value=number(field.id)
  const percent=['v2','v4','v8'].includes(field.id)
  const valid=/^\d+([,.]\d{1,2})?$/.test(field.value.replace(/\s/g,''))&&value<= (percent?100:1e14)
