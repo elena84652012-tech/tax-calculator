@@ -335,7 +335,7 @@ function report(row){
 }
 function exclusionMessage(reason){
  const message='Вне сравнения. '+reason
- return /^(Заполните|Укажите|Подтвердите) /.test(reason)?'<strong>'+message+'</strong>':message
+ return /^(Заполните|Укажите|Подтвердите|Доход выше лимита) /.test(reason)?'<strong>'+message+'</strong>':message
 }
 function render(){
  $('patentBlock').hidden=Boolean($('kind').selectedIndex)
