@@ -377,6 +377,14 @@ function render(){
    <p>Прогноз выручки сам по себе не запускает срок. Здесь сравниваются полные годы. Для перехода в середине года отдельно рассчитайте доходы на НПД и на новом режиме.</p>
    <a href="https://www.consultant.ru/document/cons_doc_LAW_311977/2bb08edc2a4b6527f0ea140a12ce1c6e35a6eddf/" target="_blank" rel="noopener">Статья 15 закона № 422-ФЗ</a>
  </section>` : ''
+ const patentGuidance=$('kind').value==='ИП' ? `<section style="border-left:4px solid #dbad4c">
+   <h2>Если ИП утратил право на патент</h2>
+   <strong>Подайте в налоговую заявление по форме № 26.5-3 в течение 10 календарных дней со дня нарушения условий ПСН.</strong>
+   <p>Пересчитайте налоги с начала налогового периода, на который выдан патент. Если вы совмещали патент с УСН или ЕСХН, применяйте соответствующий режим. В остальных случаях применяется ОСНО.</p>
+   <p>Срок подачи заявления отсчитывается от фактического нарушения. Прогноз превышения лимита сам по себе срок не запускает.</p>
+   <a href="https://www.nalog.gov.ru/rn50/taxation/taxes/patent/" target="_blank" rel="noopener">Форма заявления на сайте ФНС</a> ·
+   <a href="https://www.consultant.ru/document/cons_doc_LAW_28165/e4dd034c90c6eedd54d0c8ab42dbd6b9e00f8d67/" target="_blank" rel="noopener">Статья 346.45 НК РФ</a>
+ </section>` : ''
  if(npd){
    matrix+='<tr><th>ИП на НПД без НДС</th><td colspan="5" data-name="" class="'+(npd.reason?'off':npd===best?'win':'')+'">'+
      (npd.reason?exclusionMessage(npd.reason):'<button data-row="professional">'+rub(npd.net)+'</button>')+'</td></tr>'
@@ -385,7 +393,7 @@ function render(){
  (npd?'<p>НПД · '+(npd.reason||'Учтён в сравнении. Личные взносы ИП по другим режимам в модели урока отдельно из прибыли не вычитаются.')+'</p>':'')+
  '<section><h2>Чистая прибыль за год</h2>'+bars+'<p>Нажмите на строку, чтобы увидеть расчёт.</p></section>'+
  '<section><h2>Сравнение режимов</h2><p>Показатели за календарный год</p><table class="matrix"><thead><tr><th>НДС</th>'+names.map(n=>'<th>'+n.replace('Доходы минус расходы','Д − Р')+'</th>').join('')+'</tr></thead><tbody>'+matrix+'</tbody></table><p>Калькулятор проверяет лимиты по доходу, численности работников, стоимости основных средств и доле участия юридических лиц. Отдельно проверьте наличие филиалов, вид деятельности и условия АУСН в вашем регионе.</p><p>Учебная модель урока 4.13 использует план за год. Она не учитывает доход прошлого года, месяц перехода на НДС и все особенности страховых взносов. Для принятия решения нужна отдельная проверка.</p></section>'+
- '<section><h2>Как получилась эта сумма</h2>'+ranked.map(report).join('')+'</section>'+guidance
+ '<section><h2>Как получилась эта сумма</h2>'+ranked.map(report).join('')+'</section>'+guidance+patentGuidance
 }
 $('results').onclick=e=>{
  const row=e.target.closest('[data-row]')
