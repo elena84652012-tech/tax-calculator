@@ -58,9 +58,12 @@ dialog{width:min(500px,95vw);margin:auto}dialog::backdrop{background:#12382f77}
 <form id="dataForm"><label>Форма бизнеса<select id="kind"><option>ИП</option><option>ООО</option></select></label>
 <div id="fields"></div>
 <label>Деятельность и регион допускают АУСН<select id="allowed"><option>Да</option><option>Нет</option></select></label>
+<button class="primary">Рассчитать</button>
+<button type="button" id="example">Загрузить учебный пример</button>
+<p>При открытии загружен пример из урока. Взносы работников включите в расходы один раз. Отдельное поле нужно для вычета.</p>
 <div class="extras">
 <h3>Дополнительные режимы</h3>
-<p>Раскройте нужный режим и заполните поля для сравнения.</p>
+<p>Раскройте нужный режим и заполните поля. Сравнение обновится автоматически.</p>
 <details id="npdBlock"><summary>НПД для ИП</summary>
 <fieldset id="npd">
 <small>НПД доступен также физлицам без ИП. Здесь сравниваются режимы для бизнеса. <a href="https://npd.nalog.ru/" target="_blank" rel="noopener">Условия ФНС</a></small>
@@ -104,8 +107,7 @@ dialog{width:min(500px,95vw);margin:auto}dialog::backdrop{background:#12382f77}
 <small>Укажите расходы по налоговому учёту. Доход для ЕСХН принят равным выручке без НДС. Убытки прошлых лет и прочие доходы в модель не входят.</small>
 </details>
 </div>
-<button class="primary">Рассчитать</button><button type="button" id="example">Загрузить учебный пример</button></form>
-<p>При открытии загружен пример из урока. Взносы работников включите в расходы один раз. Отдельное поле нужно для вычета.</p></section>
+</form></section>
 <div id="results"></div></main>
 <dialog id="panel"><div class="row"><h2>Ставки и лимиты</h2><button id="closePanel">Закрыть</button></div><form id="params"><div id="limits"></div><button class="primary">Применить к расчёту</button></form></dialog>
 <div id="tip" role="tooltip" hidden></div>
