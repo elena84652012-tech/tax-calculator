@@ -64,12 +64,15 @@ details:has(.error:not(:empty)){outline:2px solid #bb382b}
 <main><section><h2>Данные за календарный год</h2>
 <form id="dataForm"><label>Форма бизнеса<select id="kind"><option>ИП</option><option>ООО</option></select></label>
 <div id="fields"></div>
+<label id="branchLabel" hidden>Подразделения ООО
+<select id="branch"><option>Нет</option><option>Есть филиал</option><option>Есть обособленное подразделение без филиала</option></select></label>
 <label>Деятельность и регион допускают АУСН<select id="allowed"><option>Да</option><option>Нет</option></select></label>
 <button class="primary">Рассчитать</button>
 <button type="button" id="example">Загрузить учебный пример</button>
-<p>При открытии загружен пример из урока. Взносы работников включите в расходы один раз. Отдельное поле нужно для вычета.</p>
+<p>При открытии загружен пример из урока.</p>
 <div class="extras">
 <h3>Дополнительные режимы</h3>
+<p id="companyHint" hidden>Выбрано ООО. Из дополнительных режимов можно проверить ЕСХН. Чтобы увидеть НПД и патент, выберите ИП в поле «Форма бизнеса» вверху.</p>
 <p>Раскройте нужный режим и заполните поля. Сравнение обновится автоматически.</p>
 <details id="npdBlock"><summary>НПД для ИП</summary>
 <fieldset id="npd">
@@ -154,7 +157,7 @@ const inputs=[
 ['Выручка за год, ₽',10000000,'Общая сумма поступлений от покупателей за календарный год. Если вы плательщик НДС, укажите сумму с НДС, калькулятор сам рассчитает выручку без НДС.'],
 ['Переменные расходы за год, ₽',4000000,'Расходы за год, зависящие от объёма продаж, включая НДС поставщиков.'],
 ['Доля с НДС за год, %',60,'Если за год из 100 000 ₽ расходов покупки с НДС составили 60 000 ₽, введите 60.'],
-['Постоянные расходы за год, ₽',2000000,'Например, аренда и оклады за год. Введите полную сумму с НДС.'],
+['Постоянные расходы за год, ₽',2000000,'Например, аренда за год с НДС. При оценке взносов по зарплате исключите из расходов зарплату и взносы.'],
 ['Доля с НДС за год, %',30,'Доля постоянных расходов за год от поставщиков с НДС.'],
 ['Взносы за работников за год, ₽',500000,'Укажите годовые взносы без личных взносов ИП.'],
 ['Средняя численность за год, чел.',3,'Среднее число работников за календарный год.'],
@@ -164,6 +167,45 @@ $('fields').innerHTML=inputs.map(([title,value,hint],i)=>
  (i===5?'<h3>Сотрудники и взносы</h3>':i===7?'<h3>Условия применения</h3>':'')+
  '<label id="label'+i+'">'+title+help(hint)+'<input required inputmode="decimal" id="v'+i+'" value="'+fmt(value)+'"></label>').join('')
 $('allowed').insertAdjacentHTML('beforebegin',help('Проверьте закон региона и ограничения по деятельности по ст. 3 закона № 17-ФЗ.'))
+$('label1').insertAdjacentHTML('beforebegin',`
+ <label>Расходы с НДС задаются
+ <select id="shareMode"><option>В процентах</option><option>В рублях — рассчитать доли</option></select></label>`)
+for(const index of [2,4]){
+ $('label'+index).insertAdjacentHTML('beforebegin',`
+   <label hidden>Из них с НДС за год, ₽
+   <input id="amount${index}" inputmode="decimal" required>
+   <small id="share${index}"></small></label>`)
+}
+$('label4').insertAdjacentHTML('afterend',`
+ <label>НДС по общим ставкам
+ <select id="vatMode"><option>Основная ставка</option><option>Есть операции по 10% или 0%</option></select></label>
+ <fieldset hidden id="mix" style="border:0;padding:0;margin:0;min-width:0">
+ <small>Укажите годовые суммы с налогом. Остаток облагается по основной ставке. Нулевая ставка требует подтверждения. Освобождение от НДС учитывается отдельно.</small>
+ <label>Продажи с НДС 10%, ₽<input id="soldTen" inputmode="decimal" placeholder="0"></label>
+ <label>Продажи с НДС 0%, ₽<input id="soldZero" inputmode="decimal" placeholder="0"></label>
+ <label>Из переменных с НДС по ставке 10%, ₽<input id="buyTenV" inputmode="decimal" placeholder="0"></label>
+ <label>Из постоянных с НДС по ставке 10%, ₽<input id="buyTenF" inputmode="decimal" placeholder="0"></label>
+ <small>Покупки со ставкой 0% включайте в часть расходов без входящего НДС. Расчёт предполагает полный вычет. Сочетание 0% со специальными ставками 5% и 7% требует отдельного расчёта.</small>
+ </fieldset>`)
+$('label5').before($('label6'))
+$('label5').insertAdjacentHTML('beforebegin',`
+ <label>Страховые взносы
+ <select id="payMode"><option>Ввести готовую сумму</option><option>Оценить по средней зарплате</option></select></label>
+ <small id="manualNote">Включите зарплату и взносы в расходы один раз. Отдельная сумма взносов нужна для вычета.</small>
+ <fieldset hidden id="payroll" style="border:0;padding:0;margin:0;min-width:0">
+ <strong>Введите расходы без зарплаты и взносов.</strong>
+ <p>Калькулятор добавит их к постоянным расходам. Оценка за 12 месяцев при одинаковой зарплате всех работников.</p>
+ <label>Средняя зарплата до НДФЛ в месяц, ₽<input id="salary" inputmode="decimal" required></label>
+ <label>Тариф взносов на 2026 год
+ <select id="tariff"><option>Общий · 30% / 15,1%</option><option>МСП · 15% сверх 1,5 МРОТ</option><option>Производство · 7,6% сверх 1,5 МРОТ</option></select></label>
+ <small>Льготный тариф выбирайте после проверки права по ОКВЭД и доле профильных доходов. Для других льгот и особых выплат введите готовую сумму.</small>
+ <label>Тариф на травматизм, %<input required id="injury" inputmode="decimal" placeholder="По уведомлению СФР"></label>
+ <p id="estimate" aria-live="polite"></p></fieldset>`)
+for(const id of ['v7','v8']){
+ $(id).defaultValue=''
+ $(id).required=false
+ $(id).placeholder='Если пусто, считаем 0'
+}
 const defaults={
  patentLimit:['ПСН · лимит дохода, ₽',20000000],patentStaff:['ПСН · предел численности',15],patentCut:['ПСН · предел вычета с работниками, %',50],
  farmMin:['ЕСХН · минимум профильного дохода, %',70],farmLimit:['ЕСХН · освобождение от НДС, ₽',60000000],
@@ -231,23 +273,57 @@ function personal(profit){
  }
  return tax
 }
+function purchase(index){
+ if($('shareMode').selectedIndex)return number('amount'+index)
+ return number('v'+(index-1))*number('v'+index)/100
+}
+function payrollEstimate(){
+ if(!$('payMode').selectedIndex)return {paid:number('v5'),cost:0,autoCost:0}
+ const count=number('v6'),salary=number('salary')
+ const rate=[0,.15,.076][$('tariff').selectedIndex]
+ const regular=rate?Math.min(salary,40639.50):salary
+ let annual=0
+ for(let month=0;month<12;month++){
+   const remaining=Math.max(0,2979000-month*salary)
+   const within=Math.min(regular,remaining)
+   annual+=within*.30+(regular-within)*.151+(salary-regular)*rate
+ }
+ const wages=salary*12*count
+ const paid=Math.round((annual*count+wages*number('injury')/100)*100)/100
+ return {paid,wages,cost:wages+paid,autoCost:wages+(count?2959:0)}
+}
 function calculate(){
- const [gross,variable,vShare,fixed,fShare,paid,count,assets,share]=inputs.map((_,i)=>number('v'+i))
+ const gross=number('v0'),variable=number('v1'),fixed=number('v3')
+ const count=number('v6'),assets=number('v7'),share=number('v8')
+ const payroll=payrollEstimate()
+ const paid=payroll.paid
+ const mixed=$('vatMode').selectedIndex===1
+ const ten=mixed?number('soldTen'):0,zero=mixed?number('soldZero'):0
+ const standard=Math.max(0,gross-ten-zero)
+ const vatLabel=[standard&&p.vat+'%',ten&&'10%',zero&&'0%'].filter(Boolean).join(' / ')||p.vat+'%'
+ const v=purchase(2),f=purchase(4)
  const company=$('kind').value==='ООО'
  const threshold=Math.round(p.base*p.factor)
  const own=company?0:Math.min(p.total,p.fixed+Math.min(p.cap,Math.max(0,gross-p.start)*p.extra/100))
  const rows=[]
  for(let level=0;level<3;level++){
  const divisor=level===2?1+p.vat/100:1
- const revenue=level===1?Math.min(gross,threshold)/(1+p.low/100)+Math.max(0,gross-threshold)/(1+p.high/100):gross/divisor
- const v=variable*vShare/100,f=fixed*fShare/100
- const margin=revenue-v/divisor-(variable-v)
- const profit=margin-f/divisor-(fixed-f)
- const incoming=(v+f)*(1-1/divisor)
+ let revenue=gross
+ if(level===1)revenue=Math.min(gross,threshold)/(1+p.low/100)+Math.max(0,gross-threshold)/(1+p.high/100)
+ if(level===2)revenue=standard/divisor+ten/1.1+zero
+ function netPurchase(amount,id){
+   const reduced=mixed&&level===2?number(id):0
+   return (amount-reduced)/divisor+reduced/1.1
+ }
+ const netV=netPurchase(v,'buyTenV'),netF=netPurchase(f,'buyTenF')
+ const margin=revenue-netV-(variable-v)
+ const incoming=mixed?(v-netV)+(f-netF):(v+f)*(1-1/divisor)
  const outgoing=gross-revenue
- const rate=['Без НДС','НДС '+p.low+'%'+(gross>threshold?' / '+p.high+'%':''),'НДС '+p.vat+'%'][level]
+ const rate=['Без НДС','НДС '+p.low+'%'+(gross>threshold?' / '+p.high+'%':''),'НДС '+vatLabel][level]
  for(const mode of [[0,1,2,3,4],[0,1],[0,1,2]][level]){
  const auto=mode>=3
+ const staffCost=auto?payroll.autoCost:payroll.cost
+ const profit=margin-netF-(fixed-f)-staffCost
  let reason=''
  function check(name,value,max,unit=' ₽'){
  if(!reason&&value>max)reason=name+' '+(unit===' ₽'?fmt(value):value.toLocaleString('ru'))+unit+' выше лимита '+fmt(max)+unit
@@ -263,14 +339,17 @@ function calculate(){
  check('Численность',count,auto?p.small:p.staff,' чел.')
  check('Стоимость ОС',assets,auto?p.property:Math.round(p.assets*p.factor))
  if(company)check('Доля юрлиц',share,p.share,'%')
+ if(!reason&&company&&$('branch').selectedIndex===1)reason='У ООО есть филиал'
+ if(!reason&&company&&auto&&$('branch').selectedIndex===2)reason='У ООО есть обособленное подразделение'
+ if(!reason&&level===1&&zero>0)reason='Для операций по ставке 0% нужен отдельный расчёт со спецставками'
  if(auto&&!reason&&$('allowed').selectedIndex)reason='Деятельность или регион не допускают АУСН'
  }
  const accrued=revenue*p.d/100
  const tax=[accrued-Math.min(paid+own,accrued*p.cut/100),Math.max(profit*p.dr,revenue*p.min)/100,company?Math.max(0,profit)*p.corp/100:personal(profit),revenue*p.a/100,Math.max(profit*p.ar,revenue*p.amin)/100][mode]
  const net=profit-tax
- const values=[revenue,v/divisor,variable-v,margin,f/divisor,fixed-f,profit,tax,net]
+ const values=[revenue,netV,variable-v,margin,netF,fixed-f+staffCost,profit,tax,net]
  if(level)values.push(outgoing,incoming,outgoing-incoming)
- rows.push({level,mode,reason,net,values,title:names[mode]+' · '+rate,id:'r'+level+mode})
+ rows.push({level,mode,reason,net,values,vatLabel,title:names[mode]+' · '+rate,id:'r'+level+mode})
  }
  }
  if(!company){
@@ -319,7 +398,7 @@ function calculate(){
  else if(!missing('farmShare')&&number('farmShare')<p.farmMin)reason='Доля профильного дохода ниже '+p.farmMin+'%'
  else if(choice('farmVat')===1&&gross>p.farmLimit)reason='Доход выше '+rub(p.farmLimit)+'. Проверьте дату утраты освобождения'
  else if(!choice('farmRight')||!choice('farmVat')||['farmShare','farmRate','farmCosts'].some(missing)||(taxed&&vatFields.some(missing)))reason='Заполните раздел ЕСХН'
- else if(sales>gross||inputV>variable*vShare/100||inputF>fixed*fShare/100)reason='НДС превышает соответствующую сумму с НДС'
+ else if(sales>gross||inputV>v||inputF>f)reason='НДС превышает соответствующую сумму с НДС'
  const values=rows[0].values.slice(0,7)
  values[0]-=sales
  values[1]-=inputV
@@ -342,7 +421,7 @@ function calculate(){
 }
 const labels=['Выручка без НДС','Переменные с НДС¹','Переменные без НДС','Валовая прибыль','Постоянные с НДС¹','Постоянные без НДС','Операционная прибыль','Налог по режиму','Чистая прибыль','НДС с продаж','НДС к вычету','НДС к уплате']
 function report(row){
- const deducts=row.level===2
+ const deducts=row.level===2&&row.values[10]>0
  const note=deducts?'<small>¹ Покупки у поставщиков с НДС показаны за вычетом возмещаемого налога.</small>':''
  return '<details id="'+row.id+'"><summary><span>'+row.title+'</span>'+rub(row.net)+'</summary><table><tr><th>Статья</th><th>За год</th><th>Доля выручки</th></tr>'+
  row.values.map((value,i)=>'<tr><td>'+(deducts?labels[i]:labels[i].replace('¹',''))+'</td><td>'+rub(value)+'</td><td>'+(row.values[0]?(100*value/row.values[0]).toLocaleString('ru',{maximumFractionDigits:2})+'%':'—')+'</td></tr>').join('')+
@@ -354,9 +433,50 @@ function exclusionMessage(reason){
 }
 let manualCosts=false
 function totalCosts(){
- return Math.round((number('v1')+number('v3'))*100)/100
+ return Math.round((number('v1')+number('v3')+payrollEstimate().cost)*100)/100
+}
+function toggleGroup(id,visible){
+ const group=$(id)
+ group.hidden=!visible
+ for(const field of group.querySelectorAll('input,select'))field.disabled=!visible
+}
+function prepareInputs(){
+ const byAmount=$('shareMode').selectedIndex===1
+ const estimate=$('payMode').selectedIndex===1
+ toggleGroup('branchLabel',Boolean($('kind').selectedIndex))
+ toggleGroup('mix',Boolean($('vatMode').selectedIndex))
+ toggleGroup('payroll',estimate)
+ toggleGroup('label5',!estimate)
+ $('manualNote').hidden=estimate
+ $('salary').required=$('injury').required=number('v6')>0
+ for(const field of $('dataForm').querySelectorAll('input[inputmode]')){
+   field.setCustomValidity(field.dataset.error||'')
+ }
+ for(const i of [2,4]){
+   toggleGroup('label'+i,!byAmount)
+   const field=$('amount'+i)
+   field.disabled=field.parentElement.hidden=!byAmount
+   const total=number('v'+(i-1))
+   field.required=total>0
+   if(number(field.id)>total)field.setCustomValidity('Больше суммы расходов этой группы')
+   const fraction=total?number(field.id)*100/total:0
+   $('share'+i).textContent=field.validity.valid&&Number.isFinite(fraction)?'Доля с НДС — '+fraction.toLocaleString('ru',{maximumFractionDigits:2})+'%':''
+ }
+ const sales=number('soldTen')+number('soldZero')
+ if(sales>number('v0')+.00001)$(number('soldZero')?'soldZero':'soldTen').setCustomValidity('Продажи по ставкам 10% и 0% превышают выручку')
+ for(const [id,i] of [['buyTenV',2],['buyTenF',4]]){
+   if(number(id)>purchase(i)+.00001)$(id).setCustomValidity('Больше расходов с НДС в этой группе')
+ }
+ const validPay=['salary','injury','v6'].every(id=>$(id).validity.valid)
+ $('estimate').textContent=''
+ if(estimate&&validPay){
+   const pay=payrollEstimate()
+   $('estimate').textContent='Зарплата за год — '+rub(pay.wages)+'. Взносы — '+rub(pay.paid)+'. На АУСН взносы — '+rub(pay.autoCost-pay.wages)+'.'
+ }
 }
 function render(){
+ prepareInputs()
+ $('companyHint').hidden=!$('kind').selectedIndex
  $('patentBlock').hidden=Boolean($('kind').selectedIndex)
  for(const field of $('patentBlock').querySelectorAll('input,select'))field.disabled=$('patentBlock').hidden
  for(const id of ['salesVat','variableVat','fixedVat']){
@@ -367,7 +487,7 @@ function render(){
  $('label8').hidden=!$('kind').selectedIndex
  $('v8').disabled=$('label8').hidden
  if(!manualCosts&&$('v1').validity.valid&&$('v3').validity.valid){
-   $('farmCosts').value=totalCosts().toLocaleString('ru')
+   if(Number.isFinite(totalCosts()))$('farmCosts').value=totalCosts().toLocaleString('ru')
  }
  $('farmWarning').textContent=''
  for(const field of $('dataForm').querySelectorAll('input[inputmode]')){
@@ -389,7 +509,8 @@ function render(){
  const scale=Math.max(1,...ranked.map(r=>Math.abs(r.net)))
  const bars=ranked.map(r=>'<button class="bar" data-row="'+r.id+'"><span class="row"><span>'+r.title+'</span><b>'+rub(r.net)+'</b></span><span class="track"><i style="width:'+Math.abs(r.net)/scale*100+'%;background:'+(r.net<0?'#b55d47':r===best?'#dbad4c':'#198570')+'"></i></span></button>').join('')
  const note='Освобождение от НДС по ст. 145 НК РФ в модели проверяется по выручке до '+rub(p.quarter)+' за три последовательных месяца. Годовой ориентир '+rub(p.quarter*4)+' предполагает равномерную выручку. При сезонности проверьте каждый трёхмесячный отрезок.'
- let matrix=['Без НДС',p.low+'% / '+p.high+'%',p.vat+'%'].map((rate,level)=>'<tr><th>'+rate+'</th>'+names.map((name,mode)=>{
+ const generalRate=rows.find(row=>row.level===2).vatLabel
+ let matrix=['Без НДС',p.low+'% / '+p.high+'%',generalRate].map((rate,level)=>'<tr><th>'+rate+'</th>'+names.map((name,mode)=>{
  const r=rows.find(item=>item.mode===mode&&item.level===level)
  if(!r)return '<td class="empty">—</td>'
  return '<td data-name="'+name+'" class="'+(r.reason?'off':r===best?'win':'')+'">'+(r.reason?'Недоступно. '+r.reason:'<button data-row="'+r.id+'">'+rub(r.net)+'</button>')+(mode===2&&!level?help(note):'')+'</td>'
@@ -426,7 +547,7 @@ function render(){
  $('results').innerHTML='<section class="hero"><b>'+(best.net<0?'МИНИМАЛЬНЫЙ УБЫТОК':'ВЫГОДНЕЕ ВСЕГО')+'</b><h2>'+best.title+'</h2><strong>'+rub(best.net)+'</strong>Чистая прибыль за год<br>'+(next?(gap?'На '+rub(gap)+' больше, чем у варианта «'+next.title+'»':'Первое место делят несколько вариантов'):'Единственный доступный вариант')+'</section>'+
  (npd?'<p>НПД · '+(npd.reason||'Учтён в сравнении. Личные взносы ИП по другим режимам в модели урока отдельно из прибыли не вычитаются.')+'</p>':'')+
  '<section><h2>Чистая прибыль за год</h2>'+bars+'<p>Нажмите на строку, чтобы увидеть расчёт.</p></section>'+
- '<section><h2>Сравнение режимов</h2><p>Показатели за календарный год</p><table class="matrix"><thead><tr><th>НДС</th>'+names.map(n=>'<th>'+n.replace('Доходы минус расходы','Д − Р')+'</th>').join('')+'</tr></thead><tbody>'+matrix+'</tbody></table><p>Калькулятор проверяет лимиты по доходу, численности работников, стоимости основных средств и доле участия юридических лиц. Отдельно проверьте наличие филиалов, вид деятельности и условия АУСН в вашем регионе.</p><p>Учебная модель урока 4.13 использует план за год. Она не учитывает доход прошлого года, месяц перехода на НДС и все особенности страховых взносов. Для принятия решения нужна отдельная проверка.</p></section>'+
+ '<section><h2>Сравнение режимов</h2><p>Показатели за календарный год</p><table class="matrix"><thead><tr><th>НДС</th>'+names.map(n=>'<th>'+n.replace('Доходы минус расходы','Д − Р')+'</th>').join('')+'</tr></thead><tbody>'+matrix+'</tbody></table><p>Калькулятор учитывает подразделения ООО, доход, численность работников, стоимость основных средств и долю участия юридических лиц. Отдельно проверьте вид деятельности и условия АУСН в вашем регионе.</p><p>Учебная модель урока 4.13 использует план за год. Для УСН она не учитывает доход прошлого года, месяц перехода на НДС и все особенности страховых взносов. Для принятия решения нужна отдельная проверка.</p></section>'+
  '<section><h2>Как получилась эта сумма</h2>'+ranked.map(report).join('')+'</section>'+guidance+patentGuidance
 }
 $('results').onclick=e=>{
@@ -472,10 +593,17 @@ for(const field of $('dataForm').querySelectorAll('input[inputmode]')){
 }
 $('dataForm').oninput=e=>{
  const field=e.target
+ if(field.id==='shareMode'&&field.selectedIndex){
+   for(const i of [2,4]){
+     const amount=$('amount'+i)
+     const initial=number('v'+(i-1))*number('v'+i)/100
+     if(!amount.value&&Number.isFinite(initial))amount.value=initial.toLocaleString('ru',{maximumFractionDigits:2})
+   }
+ }
  if(field.matches('input[inputmode]')){
  if(e.isComposing)return
  if(field.id==='farmCosts')manualCosts=true
- const percent=['v2','v4','v8','retail','farmShare','farmRate'].includes(field.id)
+ const percent=['v2','v4','v8','retail','farmShare','farmRate','injury'].includes(field.id)
  const money=!percent&&field.id!=='v6'
  if(money&&/₽\s*$/.test(field.value))field.value=field.value.replace(/\s*₽\s*$/,'')
  groupDigits(field)
@@ -487,7 +615,7 @@ $('dataForm').oninput=e=>{
  if(field.id==='farmRate')message='Введите ставку от 0 до 6%'
  if(field.id==='bonus')message='Введите остаток вычета от 0 до 10 000 ₽.'
  if(value>max&&money)message='Максимальная сумма — '+rub(max)+'.'
- field.setCustomValidity(valid?'':message)
+ field.dataset.error=valid?'':message
  }
  render()
 }
@@ -503,7 +631,10 @@ $('dataForm').onsubmit=e=>{
 $('example').onclick=()=>{
  manualCosts=false
  $('dataForm').reset()
- $('dataForm').querySelectorAll('input').forEach(field=>field.setCustomValidity(''))
+ $('dataForm').querySelectorAll('input').forEach(field=>{
+   field.dataset.error=''
+   field.setCustomValidity('')
+ })
  render()
 }
 render()
