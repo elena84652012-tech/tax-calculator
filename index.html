@@ -1,0 +1,231 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Налоговый калькулятор для ИП и ООО</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:3vw;max-width:1390px;background:#f1f6f3;color:#143e35;font:15px/1.45 Segoe UI,Arial}
+header,.row,summary{display:flex;justify-content:space-between;align-items:center;gap:10px}
+h1{font-size:clamp(23px,2.4vw,34px);letter-spacing:-1px;margin:0}h2{font-size:20px;margin:0 0 16px}h3{font-size:16px;border-top:1px solid #dce6df;padding-top:16px}
+main{display:grid;grid-template-columns:340px minmax(0,1fr);gap:22px;margin-top:24px;align-items:start}
+section,dialog{background:white;border:1px solid #dae6df;padding:22px;border-radius:19px;margin-bottom:18px;box-shadow:0 5px 20px #174a3006;color:inherit}
+button,input,select{font:inherit;color:inherit;border:1px solid #ceddd5;background:white;border-radius:10px;padding:10px;max-width:100%}
+button,summary,select{cursor:pointer;font-weight:600}button:hover,summary:hover{color:#967022}input,select,form>button{width:100%;margin-top:6px;font-weight:600}input{font-variant-numeric:tabular-nums;background:#f9fbfa}
+label{display:block;margin:12px 0;font-size:14px}small,p{color:#577169;font-size:13px}
+.primary{background:#00644e;color:white;padding:13px}.primary:hover{background:#004334;color:white}
+.hero{background:linear-gradient(110deg,#053d33,#086852);color:white;border-color:#07513f;padding:25px 28px}
+.hero strong{font-size:clamp(30px,3.6vw,48px);display:block;letter-spacing:-1px;color:#ffe09b}.hero h2{margin:8px 0 0}.hero b{color:#ffdc87;letter-spacing:1.5px;font-size:12px}
+.bar{display:block;width:100%;border:0;padding:8px 0;text-align:left;font-size:14px}.track{display:block;background:#eff4f1;border-radius:6px;margin-top:6px}.track i{display:block;height:10px;border-radius:6px;background:#198570}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:right;padding:10px 5px;border-bottom:1px solid #e4ebe7}td:first-child,th:first-child{text-align:left}
+.matrix{table-layout:fixed;font-size:13px}.matrix td,.matrix th{text-align:center;overflow-wrap:anywhere}.matrix button{border:none;background:transparent;padding:3px}.off{background:#f3f5f4;color:#56645f;font-size:12px}.win{background:#fff0c9}
+details{border-top:1px solid #dde7e0;padding:14px 0}summary{flex-wrap:wrap}summary:before{content:'＋'}details[open] summary:before{content:'−'}summary span{flex:1}
+.help{border-radius:50%;width:21px;height:21px;padding:0;font:italic bold 14px Georgia;margin-left:5px;color:#00644e}
+#tip{position:fixed;z-index:10;width:min(275px,88vw);background:#123e35;color:white;padding:13px;border-radius:10px;font-size:14px;box-shadow:0 5px 16px #0002}
+dialog{width:min(500px,95vw);margin:auto}dialog::backdrop{background:#12382f77}
+@media(max-width:1050px){main{grid-template-columns:300px minmax(0,1fr)}.matrix,.matrix tbody,.matrix tr,.matrix td,.matrix th{display:block;width:100%}.matrix thead{display:none}.matrix td:before{content:attr(data-name);display:block;font-weight:600}.matrix th{background:#e2f2eb}}
+@media(max-width:790px){main{display:block}section{padding:16px}header button{font-size:0}header button:first-letter{font-size:22px}.row{flex-wrap:wrap}summary,td,.bar{font-size:13px}}
+</style>
+<header><div><small>УЧЕБНЫЙ РАСЧЁТ • 2026</small><h1>Налоговый калькулятор для ИП и ООО</h1></div><button id="settings">⚙ Ставки и лимиты</button></header>
+<main><section><h2>Данные за календарный год</h2>
+<form id="dataForm"><label>Форма бизнеса<select id="kind"><option>ИП</option><option>ООО</option></select></label>
+<div id="fields"></div>
+<label>Деятельность и регион допускают АУСН<select id="allowed"><option>Да</option><option>Нет</option></select></label>
+<button class="primary">Рассчитать</button><button type="button" id="example">Загрузить учебный пример</button></form>
+<p>При открытии загружен пример из урока. Взносы работников включите в расходы один раз. Отдельное поле нужно для вычета.</p></section>
+<div id="results"></div></main>
+<dialog id="panel"><div class="row"><h2>Ставки и лимиты</h2><button id="closePanel">Закрыть</button></div><form id="params"><div id="limits"></div><button class="primary">Применить к расчёту</button></form></dialog>
+<div id="tip" role="tooltip" hidden></div>
+<script>
+const $=id=>document.getElementById(id)
+const fmt=n=>Math.round(n).toLocaleString('ru-RU')
+const rub=n=>fmt(n)+' ₽'
+const number=id=>Number($(id).value.replace(/\s/g,'').replace(',','.'))
+function help(message){
+ return '<button type="button" class="help" aria-label="Подсказка" data-tip="'+message+'">i</button>'
+}
+let pinned,active
+function hide(){pinned=active=null;$('tip').hidden=true}
+function show(button){
+ const tip=$('tip'), box=button.getBoundingClientRect()
+ active=button
+ tip.textContent=button.dataset.tip
+ tip.hidden=false
+ tip.style.left=Math.min(box.left,innerWidth-tip.offsetWidth-10)+'px'
+ tip.style.top=(box.bottom+tip.offsetHeight+10>innerHeight?box.top-tip.offsetHeight-5:box.bottom+5)+'px'
+}
+for(const event of ['mouseover','focusin']) document.addEventListener(event,e=>{
+ if(e.target.dataset.tip&&!pinned)show(e.target)
+})
+for(const event of ['mouseout','focusout']) document.addEventListener(event,e=>{
+ if(active===e.target&&!pinned)hide()
+})
+document.addEventListener('click',e=>{
+ if(!e.target.dataset.tip||pinned===e.target)return hide()
+ pinned=e.target
+ show(pinned)
+})
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hide()})
+window.addEventListener('scroll',hide)
+const inputs=[
+['Выручка за год, ₽',10000000,'Общая сумма поступлений от покупателей за календарный год. Если вы плательщик НДС, укажите сумму с НДС, калькулятор сам рассчитает выручку без НДС.'],
+['Переменные расходы за год, ₽',4000000,'Расходы за год, зависящие от объёма продаж, включая НДС поставщиков.'],
+['Доля с НДС за год, %',60,'Если за год из 100 000 ₽ расходов покупки с НДС составили 60 000 ₽, введите 60.'],
+['Постоянные расходы за год, ₽',2000000,'Например, аренда и оклады за год. Введите полную сумму с НДС.'],
+['Доля с НДС за год, %',30,'Доля постоянных расходов за год от поставщиков с НДС.'],
+['Взносы за работников за год, ₽',500000,'Укажите годовые взносы без личных взносов ИП.'],
+['Средняя численность за год, чел.',3,'Среднее число работников за календарный год.'],
+['Остаточная стоимость ОС на конец года, ₽',0,'Стоимость основных средств за вычетом амортизации на конец года'],
+['Доля участия юрлиц, %',0,'Суммарная доля других организаций в капитале ООО.']]
+$('fields').innerHTML=inputs.map(([title,value,hint],i)=>
+ (i===5?'<h3>Сотрудники и взносы</h3>':i===7?'<h3>Условия применения</h3>':'')+
+ '<label id="label'+i+'">'+title+help(hint)+'<input required inputmode="decimal" id="v'+i+'" value="'+fmt(value)+'"></label>').join('')
+$('allowed').insertAdjacentHTML('beforebegin',help('Проверьте закон региона и ограничения по деятельности по ст. 3 закона № 17-ФЗ.'))
+const defaults={
+ d:['УСН доходы, %',6],dr:['УСН разница, %',15],min:['Минимум УСН, %',1],
+ a:['АУСН доходы, %',8],ar:['АУСН разница, %',20],amin:['Минимум АУСН, %',3],corp:['Прибыль ООО, %',25],
+ low:['НДС первый уровень, %',5],high:['НДС второй уровень, %',7],vat:['Стандартный НДС, %',22],
+ fixed:['Взносы ИП, ₽',57390],start:['Порог взносов, ₽',300000],extra:['Дополнительные взносы, %',1],cap:['Максимум доплаты, ₽',321818],total:['Максимум взносов, ₽',379208],cut:['Предел вычета, %',50],
+ factor:['Коэффициент-дефлятор',1.09],income:['База лимита УСН, ₽',450000000],base:['База порога НДС, ₽',250000000],assets:['База лимита ОС, ₽',200000000],quarter:['ОСНО за три месяца, ₽',2000000],free:['Освобождение УСН, ₽',20000000],auto:['Доход АУСН, ₽',60000000],staff:['Работники УСН',130],small:['Работники АУСН',5],property:['ОС АУСН, ₽',150000000],share:['Доля юрлиц, %',25]}
+;[13,15,18,20,22].forEach((rate,i)=>{
+ defaults['rate'+i]=['НДФЛ, ступень '+(i+1)+', %',rate]
+ if(i<4)defaults['edge'+i]=['Верхняя граница, ₽',[2400000,5000000,20000000,50000000][i]]
+})
+let p=Object.fromEntries(Object.entries(defaults).map(([key,pair])=>[key,pair[1]]))
+$('params').insertAdjacentHTML('afterbegin',Object.entries(defaults).map(([key,[name]])=>'<label>'+name+'<input required type="number" step="any" min="'+(key==='factor'?0.001:0)+'" '+(name.includes('%')?'max="100"':'')+' id="p'+key+'"></label>').join(''))
+function limits(){
+ const factor=number('pfactor')
+ $('limits').innerHTML=['income','base','assets','quarter'].map((key,i)=>{
+ const multiplier=i===3?4:factor,base=number('p'+key)
+ return '<p>'+['Доход УСН','Порог НДС','ОС УСН','ОСНО за год'][i]+' · '+fmt(base)+' × '+multiplier.toLocaleString('ru',{minimumFractionDigits:i===3?0:3})+' = '+rub(base*multiplier)+'</p>'
+ }).join('')
+}
+$('settings').onclick=()=>{
+ for(const key in p)$('p'+key).value=p[key]
+ limits()
+ $('panel').showModal()
+}
+$('closePanel').onclick=()=>$('panel').close()
+$('params').oninput=limits
+$('params').onsubmit=e=>{
+ e.preventDefault()
+ const next=Object.fromEntries(Object.keys(p).map(k=>[k,number('p'+k)]))
+ if([1,2,3].some(i=>next['edge'+i]<=next['edge'+(i-1)]))return alert('Границы НДФЛ должны возрастать')
+ p=next
+ $('panel').close()
+ render()
+}
+const names=['УСН «Доходы»','УСН «Доходы минус расходы»','ОСНО','АУСН «Доходы»','АУСН «Доходы минус расходы»']
+function personal(profit){
+ let tax=0,lower=0
+ for(let i=0;i<5;i++){
+ const upper=p['edge'+i]??Infinity
+ tax+=Math.max(0,Math.min(profit,upper)-lower)*p['rate'+i]/100
+ lower=upper
+ }
+ return tax
+}
+function calculate(){
+ const [gross,variable,vShare,fixed,fShare,paid,count,assets,share]=inputs.map((_,i)=>number('v'+i))
+ const company=$('kind').value==='ООО'
+ const threshold=Math.round(p.base*p.factor)
+ const own=company?0:Math.min(p.total,p.fixed+Math.min(p.cap,Math.max(0,gross-p.start)*p.extra/100))
+ const rows=[]
+ for(let level=0;level<3;level++){
+ const divisor=level===2?1+p.vat/100:1
+ const revenue=level===1?Math.min(gross,threshold)/(1+p.low/100)+Math.max(0,gross-threshold)/(1+p.high/100):gross/divisor
+ const v=variable*vShare/100,f=fixed*fShare/100
+ const margin=revenue-v/divisor-(variable-v)
+ const profit=margin-f/divisor-(fixed-f)
+ const incoming=(v+f)*(1-1/divisor)
+ const outgoing=gross-revenue
+ const rate=['Без НДС','НДС '+p.low+'%'+(gross>threshold?' / '+p.high+'%':''),'НДС '+p.vat+'%'][level]
+ for(const mode of [[0,1,2,3,4],[0,1],[0,1,2]][level]){
+ const auto=mode>=3
+ let reason=''
+ function check(name,value,max,unit=' ₽'){
+ if(!reason&&value>max)reason=name+' '+value.toLocaleString('ru',{maximumFractionDigits:2})+unit+' выше лимита '+fmt(max)+unit
+ }
+ if(mode===2){
+ if(!level)check('Доход',revenue,p.quarter*4)
+ }else{
+ check('Доход',revenue,auto?p.auto:Math.round(p.income*p.factor))
+ if(!auto&&!reason){
+ if(!level)check('Доход',revenue,p.free)
+ else if(revenue<=p.free)reason='До '+rub(p.free)+' включительно обязательно освобождение от НДС'
+ }
+ check('Численность',count,auto?p.small:p.staff,' чел.')
+ check('Стоимость ОС',assets,auto?p.property:Math.round(p.assets*p.factor))
+ if(company)check('Доля юрлиц',share,p.share,'%')
+ if(auto&&!reason&&$('allowed').selectedIndex)reason='Деятельность или регион не допускают АУСН'
+ }
+ const accrued=revenue*p.d/100
+ const tax=[accrued-Math.min(paid+own,accrued*p.cut/100),Math.max(profit*p.dr,revenue*p.min)/100,company?Math.max(0,profit)*p.corp/100:personal(profit),revenue*p.a/100,Math.max(profit*p.ar,revenue*p.amin)/100][mode]
+ const net=profit-tax
+ const values=[revenue,v/divisor,variable-v,margin,f/divisor,fixed-f,profit,tax,net]
+ if(level)values.push(outgoing,incoming,outgoing-incoming)
+ rows.push({level,mode,reason,net,values,title:names[mode]+' · '+rate,id:'r'+level+mode})
+ }
+ }
+ return rows
+}
+const labels=['Выручка без НДС','Переменные с НДС¹','Переменные без НДС','Валовая прибыль','Постоянные с НДС¹','Постоянные без НДС','Операционная прибыль','Налог по режиму','Чистая прибыль','НДС с продаж','НДС к вычету','НДС к уплате']
+function report(row){
+ return '<details id="'+row.id+'"><summary><span>'+row.title+'</span>'+rub(row.net)+'</summary><table><tr><th>Статья</th><th>За год</th><th>Доля выручки</th></tr>'+
+ row.values.map((value,i)=>'<tr><td>'+labels[i]+'</td><td>'+rub(value)+'</td><td>'+(row.values[0]?(100*value/row.values[0]).toLocaleString('ru',{maximumFractionDigits:2})+'%':'—')+'</td></tr>').join('')+
+ '</table><small>¹ Покупки у поставщиков с НДС показаны за вычетом возмещаемого налога.</small></details>'
+}
+function render(){
+ $('label8').hidden=!$('kind').selectedIndex
+ $('v8').disabled=$('label8').hidden
+ if(!$('dataForm').checkValidity()){
+ $('results').innerHTML='<section>Проверьте заполнение полей. Укажите суммы от нуля и доли от 0 до 100%.</section>'
+ return
+ }
+ const rows=calculate()
+ const ranked=rows.filter(r=>!r.reason).sort((a,b)=>b.net-a.net)
+ const [best,next]=ranked
+ const gap=next?Math.round(best.net-next.net):0
+ const scale=Math.max(1,...ranked.map(r=>Math.abs(r.net)))
+ const bars=ranked.map(r=>'<button class="bar" data-row="'+r.id+'"><span class="row"><span>'+r.title+'</span><b>'+rub(r.net)+'</b></span><span class="track"><i style="width:'+Math.abs(r.net)/scale*100+'%;background:'+(r.net<0?'#b55d47':r===best?'#dbad4c':'#198570')+'"></i></span></button>').join('')
+ const note='Освобождение от НДС по ст. 145 НК РФ в модели проверяется по выручке до '+rub(p.quarter)+' за три последовательных месяца. Годовой ориентир '+rub(p.quarter*4)+' предполагает равномерную выручку. При сезонности проверьте каждый трёхмесячный отрезок.'
+ const matrix=['Без НДС',p.low+'% / '+p.high+'%',p.vat+'%'].map((rate,level)=>'<tr><th>'+rate+'</th>'+names.map((name,mode)=>{
+ const r=rows.find(item=>item.mode===mode&&item.level===level)
+ if(!r)return '<td>—</td>'
+ return '<td data-name="'+name+'" class="'+(r.reason?'off':r===best?'win':'')+'">'+(r.reason?'Недоступно. '+r.reason:'<button data-row="'+r.id+'">'+rub(r.net)+'</button>')+(mode===2&&!level?help(note):'')+'</td>'
+ }).join('')+'</tr>').join('')
+ $('results').innerHTML='<section class="hero"><b>'+(best.net<0?'МИНИМАЛЬНЫЙ УБЫТОК':'ВЫГОДНЕЕ ВСЕГО')+'</b><h2>'+best.title+'</h2><strong>'+rub(best.net)+'</strong>Чистая прибыль за год<br>'+(next?(gap?'На '+rub(gap)+' больше, чем у варианта «'+next.title+'»':'Первое место делят несколько вариантов'):'Единственный доступный вариант')+'</section>'+
+ '<section><h2>Чистая прибыль за год</h2>'+bars+'<p>Нажмите на строку, чтобы увидеть расчёт.</p></section>'+
+ '<section><h2>Сравнение режимов</h2><p>Показатели за календарный год</p><table class="matrix"><thead><tr><th>НДС</th>'+names.map(n=>'<th>'+n.replace('Доходы минус расходы','Д − Р')+'</th>').join('')+'</tr></thead><tbody>'+matrix+'</tbody></table><p>Калькулятор проверяет лимиты по доходу, численности работников, стоимости основных средств и доле участия юридических лиц. Отдельно проверьте наличие филиалов, вид деятельности и условия АУСН в вашем регионе.</p><p>Учебная модель урока 4.13 использует план за год. Она не учитывает доход прошлого года, месяц перехода на НДС и все особенности страховых взносов. Для принятия решения нужна отдельная проверка.</p></section>'+
+ '<section><h2>Как получилась эта сумма</h2>'+ranked.map(report).join('')+'</section>'
+}
+$('results').onclick=e=>{
+ const row=e.target.closest('[data-row]')
+ if(row){
+ const details=$(row.dataset.row)
+ details.open=true
+ details.scrollIntoView({block:'center'})
+ }
+}
+$('dataForm').oninput=e=>{
+ const field=e.target
+ if(field.tagName==='INPUT'){
+ const value=number(field.id)
+ const percent=['v2','v4','v8'].includes(field.id)
+ const valid=/^\d+([,.]\d{1,2})?$/.test(field.value.replace(/\s/g,''))&&value<= (percent?100:1e14)
+ field.setCustomValidity(valid?'':'Проверьте число и допустимую долю')
+ }
+ render()
+}
+$('dataForm').onfocusout=e=>{
+ const field=e.target
+ if(field.tagName==='INPUT'&&field.validity.valid)field.value=number(field.id).toLocaleString('ru')
+}
+$('dataForm').onsubmit=e=>{
+ e.preventDefault()
+ render()
+ $('results').scrollIntoView()
+}
+$('example').onclick=()=>{
+ $('dataForm').reset()
+ inputs.forEach((_,i)=>$('v'+i).setCustomValidity(''))
+ render()
+}
+render()
+</script></html>
