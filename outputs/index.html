@@ -72,6 +72,7 @@ details:has(.error:not(:empty)){outline:2px solid #bb382b}
 <p>При открытии загружен пример из урока.</p>
 <div class="extras">
 <h3>Дополнительные режимы</h3>
+<p id="companyHint" hidden>Выбрано ООО. Из дополнительных режимов можно проверить ЕСХН. Чтобы увидеть НПД и патент, выберите ИП в поле «Форма бизнеса» вверху.</p>
 <p>Раскройте нужный режим и заполните поля. Сравнение обновится автоматически.</p>
 <details id="npdBlock"><summary>НПД для ИП</summary>
 <fieldset id="npd">
@@ -475,6 +476,7 @@ function prepareInputs(){
 }
 function render(){
  prepareInputs()
+ $('companyHint').hidden=!$('kind').selectedIndex
  $('patentBlock').hidden=Boolean($('kind').selectedIndex)
  for(const field of $('patentBlock').querySelectorAll('input,select'))field.disabled=$('patentBlock').hidden
  for(const id of ['salesVat','variableVat','fixedVat']){
