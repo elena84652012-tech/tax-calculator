@@ -52,6 +52,13 @@ dialog{width:min(500px,95vw);margin:auto}dialog::backdrop{background:#12382f77}
 .extras details[open] summary:before{background:#ffdf91;color:#49360b}
 .extras a{color:#00644e}
 .extras fieldset{min-width:0;border:0;padding:0;margin:0}
+@media(max-width:1050px){.matrix td.empty{display:none}}
+#dataForm input[aria-invalid=true]{border:2px solid #bb382b;background:#fff5f2}
+.error{display:block;color:#a02b1e;font-weight:600;margin-top:5px}
+.error:empty{display:none}
+#stale:not(:empty){padding:14px;margin-bottom:14px;border-radius:12px;background:#fff0ed;color:#93251b;font-weight:600}
+#stale:not(:empty)+#results{opacity:.45}
+details:has(.error:not(:empty)){outline:2px solid #bb382b}
 </style>
 <header><div><small>УЧЕБНЫЙ РАСЧЁТ • 2026</small><h1>Налоговый калькулятор для выбора системы налогообложения</h1></div><button id="settings">⚙ Ставки и лимиты</button></header>
 <main><section><h2>Данные за календарный год</h2>
@@ -104,11 +111,12 @@ dialog{width:min(500px,95vw);margin:auto}dialog::backdrop{background:#12382f77}
 <label>НДС к вычету из переменных расходов, ₽<input id="variableVat" inputmode="decimal"></label>
 <label>НДС к вычету из постоянных расходов, ₽<input id="fixedVat" inputmode="decimal"></label>
 <label>Расходы, принимаемые для ЕСХН за год, ₽<input id="farmCosts" inputmode="decimal"></label>
+<small id="farmWarning" class="error" role="status"></small>
 <small>Укажите расходы по налоговому учёту. Доход для ЕСХН принят равным выручке без НДС. Убытки прошлых лет и прочие доходы в модель не входят.</small>
 </details>
 </div>
 </form></section>
-<div id="results"></div></main>
+<div style="min-width:0"><div id="stale" role="alert"></div><div id="results"></div></div></main>
 <dialog id="panel"><div class="row"><h2>Ставки и лимиты</h2><button id="closePanel">Закрыть</button></div><form id="params"><div id="limits"></div><button class="primary">Применить к расчёту</button></form></dialog>
 <div id="tip" role="tooltip" hidden></div>
 <script>
@@ -242,7 +250,7 @@ function calculate(){
  const auto=mode>=3
  let reason=''
  function check(name,value,max,unit=' ₽'){
- if(!reason&&value>max)reason=name+' '+value.toLocaleString('ru',{maximumFractionDigits:2})+unit+' выше лимита '+fmt(max)+unit
+ if(!reason&&value>max)reason=name+' '+(unit===' ₽'?fmt(value):value.toLocaleString('ru'))+unit+' выше лимита '+fmt(max)+unit
  }
  if(mode===2){
  if(!level)check('Доход',revenue,p.quarter*4)
@@ -318,6 +326,11 @@ function calculate(){
  values[3]+=inputV-sales
  values[4]-=inputF
  values[6]+=inputV+inputF-sales
+ const excessive=number('farmCosts')>totalCosts()
+ const warning=excessive?'Больше расходов из основного блока':''
+ $('farmWarning').textContent=warning
+ $('farmCosts').setAttribute('aria-invalid',String(excessive))
+ if(excessive)reason=warning
  const base=Math.max(0,values[0]-number('farmCosts'))
  const tax=base*number('farmRate')/100
  const net=values[6]-tax
@@ -329,13 +342,19 @@ function calculate(){
 }
 const labels=['Выручка без НДС','Переменные с НДС¹','Переменные без НДС','Валовая прибыль','Постоянные с НДС¹','Постоянные без НДС','Операционная прибыль','Налог по режиму','Чистая прибыль','НДС с продаж','НДС к вычету','НДС к уплате']
 function report(row){
+ const deducts=row.level===2
+ const note=deducts?'<small>¹ Покупки у поставщиков с НДС показаны за вычетом возмещаемого налога.</small>':''
  return '<details id="'+row.id+'"><summary><span>'+row.title+'</span>'+rub(row.net)+'</summary><table><tr><th>Статья</th><th>За год</th><th>Доля выручки</th></tr>'+
- row.values.map((value,i)=>'<tr><td>'+labels[i]+'</td><td>'+rub(value)+'</td><td>'+(row.values[0]?(100*value/row.values[0]).toLocaleString('ru',{maximumFractionDigits:2})+'%':'—')+'</td></tr>').join('')+
- '</table><small>¹ Покупки у поставщиков с НДС показаны за вычетом возмещаемого налога.</small></details>'
+ row.values.map((value,i)=>'<tr><td>'+(deducts?labels[i]:labels[i].replace('¹',''))+'</td><td>'+rub(value)+'</td><td>'+(row.values[0]?(100*value/row.values[0]).toLocaleString('ru',{maximumFractionDigits:2})+'%':'—')+'</td></tr>').join('')+
+ '</table>'+note+'</details>'
 }
 function exclusionMessage(reason){
  const message='Вне сравнения. '+reason
  return /^(Заполните|Укажите|Подтвердите|Доход выше лимита) /.test(reason)?'<strong>'+message+'</strong>':message
+}
+let manualCosts=false
+function totalCosts(){
+ return Math.round((number('v1')+number('v3'))*100)/100
 }
 function render(){
  $('patentBlock').hidden=Boolean($('kind').selectedIndex)
@@ -347,10 +366,22 @@ function render(){
  $('retail').required=false
  $('label8').hidden=!$('kind').selectedIndex
  $('v8').disabled=$('label8').hidden
- if(!$('dataForm').checkValidity()){
- $('results').innerHTML='<section>Проверьте заполнение полей. Укажите суммы от нуля и доли от 0 до 100%.</section>'
+ if(!manualCosts&&$('v1').validity.valid&&$('v3').validity.valid){
+   $('farmCosts').value=totalCosts().toLocaleString('ru')
+ }
+ $('farmWarning').textContent=''
+ for(const field of $('dataForm').querySelectorAll('input[inputmode]')){
+   const message=field.matches(':invalid')?field.validationMessage:''
+   field.setAttribute('aria-invalid',String(Boolean(message)))
+   $(field.id+'Error').textContent=message
+ }
+ const firstError=$('dataForm').querySelector('input:invalid')
+ if(firstError){
+ const name=firstError.closest('label').firstChild.textContent.trim().replace(/, (₽|%|чел\.)$/,'')
+ $('stale').textContent='Исправьте поле «'+name+'», расчёт ниже устарел'
  return
  }
+ $('stale').textContent=''
  const rows=calculate()
  const ranked=rows.filter(r=>!r.reason).sort((a,b)=>b.net-a.net)
  const [best,next]=ranked
@@ -360,7 +391,7 @@ function render(){
  const note='Освобождение от НДС по ст. 145 НК РФ в модели проверяется по выручке до '+rub(p.quarter)+' за три последовательных месяца. Годовой ориентир '+rub(p.quarter*4)+' предполагает равномерную выручку. При сезонности проверьте каждый трёхмесячный отрезок.'
  let matrix=['Без НДС',p.low+'% / '+p.high+'%',p.vat+'%'].map((rate,level)=>'<tr><th>'+rate+'</th>'+names.map((name,mode)=>{
  const r=rows.find(item=>item.mode===mode&&item.level===level)
- if(!r)return '<td>—</td>'
+ if(!r)return '<td class="empty">—</td>'
  return '<td data-name="'+name+'" class="'+(r.reason?'off':r===best?'win':'')+'">'+(r.reason?'Недоступно. '+r.reason:'<button data-row="'+r.id+'">'+rub(r.net)+'</button>')+(mode===2&&!level?help(note):'')+'</td>'
  }).join('')+'</tr>').join('')
  const npd=rows.find(row=>row.id==='professional')
@@ -368,8 +399,9 @@ function render(){
    const content=row.reason?exclusionMessage(row.reason):'<button data-row="'+row.id+'">'+rub(row.net)+'</button><br>'+row.note
    matrix+='<tr><th>'+row.title+'</th><td data-name="" colspan="5" class="'+(row.reason?'off':row===best?'win':'')+'">'+content+'</td></tr>'
  }
- const transition=npd && (number('v0')>p.npdLimit || number('v6')>0 ||
-   $('employees').selectedIndex===2 || $('eligible').selectedIndex===2)
+ const filled=ids=>ids.every(id=>$(id).value.trim()!=='')
+ const npdComplete=$('employees').selectedIndex>0 && $('eligible').selectedIndex>0 && filled(['retail','bonus'])
+ const transition=npd && npdComplete && (number('v0')>p.npdLimit || number('v6')>0 || $('employees').selectedIndex===2)
  const guidance=transition ? `<section style="border-left:4px solid #dbad4c">
    <h2>Если ИП утратил право на НПД</h2>
    <strong>Срок уведомления — 20 календарных дней с даты снятия с учёта по НПД.</strong>
@@ -377,7 +409,9 @@ function render(){
    <p>Прогноз выручки сам по себе не запускает срок. Здесь сравниваются полные годы. Для перехода в середине года отдельно рассчитайте доходы на НПД и на новом режиме.</p>
    <a href="https://www.consultant.ru/document/cons_doc_LAW_311977/2bb08edc2a4b6527f0ea140a12ce1c6e35a6eddf/" target="_blank" rel="noopener">Статья 15 закона № 422-ФЗ</a>
  </section>` : ''
- const patentGuidance=$('kind').value==='ИП' ? `<section style="border-left:4px solid #dbad4c">
+ const patentComplete=$('patentRight').selectedIndex>0 && $('payout').selectedIndex>0 && filled(['past','price','credit'])
+ const patentExceeded=number('v0')>p.patentLimit || number('past')>p.patentLimit || number('v6')>p.patentStaff
+ const patentGuidance=npd && patentComplete && patentExceeded ? `<section style="border-left:4px solid #dbad4c">
    <h2>Если ИП утратил право на патент</h2>
    <strong>Подайте в налоговую заявление по форме № 26.5-3 в течение 10 календарных дней со дня нарушения условий ПСН.</strong>
    <p>Пересчитайте налоги с начала налогового периода, на который выдан патент. Если вы совмещали патент с УСН или ЕСХН, применяйте соответствующий режим. В остальных случаях применяется ОСНО.</p>
@@ -428,21 +462,38 @@ function groupDigits(field){
  field.value=grouped
  field.setSelectionRange(cursor,cursor)
 }
+for(const field of $('dataForm').querySelectorAll('input[inputmode]')){
+ const error=document.createElement('small')
+ error.id=field.id+'Error'
+ error.className='error'
+ error.setAttribute('role','status')
+ field.after(error)
+ field.setAttribute('aria-describedby',error.id+(field.id==='farmCosts'?' farmWarning':''))
+}
 $('dataForm').oninput=e=>{
  const field=e.target
- if(field.tagName==='INPUT'){
- if(!e.isComposing)groupDigits(field)
+ if(field.matches('input[inputmode]')){
+ if(e.isComposing)return
+ if(field.id==='farmCosts')manualCosts=true
+ const percent=['v2','v4','v8','retail','farmShare','farmRate'].includes(field.id)
+ const money=!percent&&field.id!=='v6'
+ if(money&&/₽\s*$/.test(field.value))field.value=field.value.replace(/\s*₽\s*$/,'')
+ groupDigits(field)
  const value=number(field.id)
- const percent=['v2','v4','v8','retail','farmShare'].includes(field.id)
  const max=field.id==='bonus'?10000:field.id==='farmRate'?6:percent?100:1e14
  const valid=(!field.required&&!field.value)||(/^\d+([,.]\d{1,2})?$/.test(field.value.replace(/\s/g,''))&&value<=max)
- field.setCustomValidity(valid?'':'Проверьте число и допустимую долю')
+ let message=money?'Введите сумму цифрами, от 0':'Введите численность цифрами, от 0'
+ if(percent)message='Введите долю от 0 до 100'
+ if(field.id==='farmRate')message='Введите ставку от 0 до 6%'
+ if(field.id==='bonus')message='Введите остаток вычета от 0 до 10 000 ₽.'
+ if(value>max&&money)message='Максимальная сумма — '+rub(max)+'.'
+ field.setCustomValidity(valid?'':message)
  }
  render()
 }
 $('dataForm').onfocusout=e=>{
  const field=e.target
- if(field.tagName==='INPUT'&&field.value&&field.validity.valid)field.value=number(field.id).toLocaleString('ru')
+ if(field.matches('input[inputmode]')&&field.value&&field.validity.valid)field.value=number(field.id).toLocaleString('ru')
 }
 $('dataForm').onsubmit=e=>{
  e.preventDefault()
@@ -450,6 +501,7 @@ $('dataForm').onsubmit=e=>{
  $('results').scrollIntoView()
 }
 $('example').onclick=()=>{
+ manualCosts=false
  $('dataForm').reset()
  $('dataForm').querySelectorAll('input').forEach(field=>field.setCustomValidity(''))
  render()
